@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "FlClashX — данные сайта",
+  "version": "0.1.0",
+  "description": "Просмотр и выборочное удаление cookies, доступных текущей странице.",
+  "permissions": ["activeTab", "cookies"],
+  "optional_host_permissions": ["http://*/*", "https://*/*"],
+  "action": {
+    "default_popup": "popup.html"
+  }
+}

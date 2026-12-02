@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Данные сайта</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <h1>Cookies сайта</h1>
+  <p id="site"></p>
+  <button id="load" type="button" disabled>Показать cookies</button>
+  <p id="status" role="status"></p>
+  <ul id="cookies"></ul>
+  <dialog id="confirm">
+    <form method="dialog">
+      <p id="description"></p>
+      <p>Если cookie хранит данные входа, сайт может попросить войти снова.</p>
+      <button value="cancel" autofocus>Отмена</button>
+      <button value="delete">Удалить</button>
+    </form>
+  </dialog>
+  <script type="module" src="popup.mjs"></script>
+</body>
+</html>

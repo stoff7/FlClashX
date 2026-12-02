@@ -1,0 +1,42 @@
+:root {
+  color-scheme: light dark;
+  font: 14px system-ui, sans-serif;
+}
+
+body {
+  box-sizing: border-box;
+  width: 360px;
+  margin: 0;
+  padding: 16px;
+  overflow-wrap: anywhere;
+}
+
+h1 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+button {
+  font: inherit;
+  padding: 5px 10px;
+}
+
+ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+li {
+  border-top: 1px solid GrayText;
+  padding: 10px 0;
+}
+
+li p {
+  margin: 4px 0 8px;
+}
+
+dialog {
+  box-sizing: border-box;
+  max-width: calc(100% - 24px);
+}
