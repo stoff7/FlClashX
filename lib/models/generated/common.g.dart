@@ -34,6 +34,7 @@ _$MetadataImpl _$$MetadataImplFromJson(Map<String, dynamic> json) =>
       destinationPort: json['destinationPort'] as String,
       host: json['host'] as String,
       process: json['process'] as String,
+      processPath: json['processPath'] as String? ?? "",
       remoteDestination: json['remoteDestination'] as String,
     );
 
@@ -47,6 +48,7 @@ Map<String, dynamic> _$$MetadataImplToJson(_$MetadataImpl instance) =>
       'destinationPort': instance.destinationPort,
       'host': instance.host,
       'process': instance.process,
+      'processPath': instance.processPath,
       'remoteDestination': instance.remoteDestination,
     };
 
@@ -59,6 +61,8 @@ _$ConnectionImpl _$$ConnectionImplFromJson(Map<String, dynamic> json) =>
       metadata: Metadata.fromJson(json['metadata'] as Map<String, dynamic>),
       chains:
           (json['chains'] as List<dynamic>).map((e) => e as String).toList(),
+      rule: json['rule'] as String? ?? "",
+      rulePayload: json['rulePayload'] as String? ?? "",
     );
 
 Map<String, dynamic> _$$ConnectionImplToJson(_$ConnectionImpl instance) =>
@@ -69,6 +73,8 @@ Map<String, dynamic> _$$ConnectionImplToJson(_$ConnectionImpl instance) =>
       'start': instance.start.toIso8601String(),
       'metadata': instance.metadata,
       'chains': instance.chains,
+      'rule': instance.rule,
+      'rulePayload': instance.rulePayload,
     };
 
 _$LogImpl _$$LogImplFromJson(Map<String, dynamic> json) => _$LogImpl(

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flclashx/common/common.dart';
 import 'package:flclashx/common/process_icon.dart';
 import 'package:flclashx/models/models.dart';
+import 'package:flclashx/state.dart';
 import 'package:flclashx/plugins/app.dart';
 import 'package:flclashx/widgets/widgets.dart';
 import 'package:flutter/material.dart';
@@ -63,7 +64,7 @@ class ConnectionRow extends StatelessWidget {
     final up = TrafficValue(value: connection.upload?.toInt()).show;
 
     return InkWell(
-      onTap: () {},
+      onTap: () => _showDetails(context, hostLine),
       child: SizedBox(
         height: kConnRowExtent,
         child: Padding(
@@ -121,6 +122,47 @@ class ConnectionRow extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+
+  Future<void> _showDetails(BuildContext context, String destination) async {
+    final metadata = connection.metadata;
+    final path = metadata.processPath;
+    final canRoute = Platform.isWindows &&
+        mode == ConnectionRowMode.active &&
+        path.toLowerCase().endsWith('.exe') &&
+        !path.contains(RegExp(r'[,\r\n]')) &&
+        globalState.config.currentProfile != null;
+    final addRule = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(destination),
+        content: SingleChildScrollView(
+          child: SelectableText([
+            metadata.network.toUpperCase(),
+            if (metadata.process.isNotEmpty) metadata.process,
+            if (path.isNotEmpty) path,
+            if (connection.rule.isNotEmpty)
+              [connection.rule, connection.rulePayload]
+                  .where((part) => part.isNotEmpty)
+                  .join(', '),
+            if (connection.chains.isNotEmpty)
+              connection.chains.reversed.join(' → '),
+          ].join('\n')),
+        ),
+        actions: [
+          if (canRoute)
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(appLocalizations.addRule),
+            ),
+        ],
+      ),
+    );
+    if (addRule != true || !context.mounted) return;
+    await globalState.safeRun(
+      () => globalState.appController.assignProcessRoute(path),
+      silence: false,
     );
   }
 
@@ -227,7 +269,7 @@ class ConnectionRow extends StatelessWidget {
       color: context.colorScheme.onSurfaceVariant,
     );
     final process = connection.metadata.process;
-    final exit = connection.chains.isNotEmpty ? connection.chains.last : '';
+    final exit = connection.chains.isNotEmpty ? connection.chains.first : '';
     return Row(
       children: [
         if (process.isNotEmpty) ...[

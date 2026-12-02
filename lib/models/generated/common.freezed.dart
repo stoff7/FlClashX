@@ -527,6 +527,7 @@ mixin _$Metadata {
   String get destinationPort => throw _privateConstructorUsedError;
   String get host => throw _privateConstructorUsedError;
   String get process => throw _privateConstructorUsedError;
+  String get processPath => throw _privateConstructorUsedError;
   String get remoteDestination => throw _privateConstructorUsedError;
 
   /// Serializes this Metadata to a JSON map.
@@ -553,6 +554,7 @@ abstract class $MetadataCopyWith<$Res> {
       String destinationPort,
       String host,
       String process,
+      String processPath,
       String remoteDestination});
 }
 
@@ -579,6 +581,7 @@ class _$MetadataCopyWithImpl<$Res, $Val extends Metadata>
     Object? destinationPort = null,
     Object? host = null,
     Object? process = null,
+    Object? processPath = null,
     Object? remoteDestination = null,
   }) {
     return _then(_value.copyWith(
@@ -614,6 +617,10 @@ class _$MetadataCopyWithImpl<$Res, $Val extends Metadata>
           ? _value.process
           : process // ignore: cast_nullable_to_non_nullable
               as String,
+      processPath: null == processPath
+          ? _value.processPath
+          : processPath // ignore: cast_nullable_to_non_nullable
+              as String,
       remoteDestination: null == remoteDestination
           ? _value.remoteDestination
           : remoteDestination // ignore: cast_nullable_to_non_nullable
@@ -639,6 +646,7 @@ abstract class _$$MetadataImplCopyWith<$Res>
       String destinationPort,
       String host,
       String process,
+      String processPath,
       String remoteDestination});
 }
 
@@ -663,6 +671,7 @@ class __$$MetadataImplCopyWithImpl<$Res>
     Object? destinationPort = null,
     Object? host = null,
     Object? process = null,
+    Object? processPath = null,
     Object? remoteDestination = null,
   }) {
     return _then(_$MetadataImpl(
@@ -698,6 +707,10 @@ class __$$MetadataImplCopyWithImpl<$Res>
           ? _value.process
           : process // ignore: cast_nullable_to_non_nullable
               as String,
+      processPath: null == processPath
+          ? _value.processPath
+          : processPath // ignore: cast_nullable_to_non_nullable
+              as String,
       remoteDestination: null == remoteDestination
           ? _value.remoteDestination
           : remoteDestination // ignore: cast_nullable_to_non_nullable
@@ -718,6 +731,7 @@ class _$MetadataImpl implements _Metadata {
       required this.destinationPort,
       required this.host,
       required this.process,
+      this.processPath = "",
       required this.remoteDestination});
 
   factory _$MetadataImpl.fromJson(Map<String, dynamic> json) =>
@@ -740,11 +754,14 @@ class _$MetadataImpl implements _Metadata {
   @override
   final String process;
   @override
+  @JsonKey()
+  final String processPath;
+  @override
   final String remoteDestination;
 
   @override
   String toString() {
-    return 'Metadata(uid: $uid, network: $network, sourceIP: $sourceIP, sourcePort: $sourcePort, destinationIP: $destinationIP, destinationPort: $destinationPort, host: $host, process: $process, remoteDestination: $remoteDestination)';
+    return 'Metadata(uid: $uid, network: $network, sourceIP: $sourceIP, sourcePort: $sourcePort, destinationIP: $destinationIP, destinationPort: $destinationPort, host: $host, process: $process, processPath: $processPath, remoteDestination: $remoteDestination)';
   }
 
   @override
@@ -764,6 +781,8 @@ class _$MetadataImpl implements _Metadata {
                 other.destinationPort == destinationPort) &&
             (identical(other.host, host) || other.host == host) &&
             (identical(other.process, process) || other.process == process) &&
+            (identical(other.processPath, processPath) ||
+                other.processPath == processPath) &&
             (identical(other.remoteDestination, remoteDestination) ||
                 other.remoteDestination == remoteDestination));
   }
@@ -780,6 +799,7 @@ class _$MetadataImpl implements _Metadata {
       destinationPort,
       host,
       process,
+      processPath,
       remoteDestination);
 
   /// Create a copy of Metadata
@@ -808,6 +828,7 @@ abstract class _Metadata implements Metadata {
       required final String destinationPort,
       required final String host,
       required final String process,
+      final String processPath,
       required final String remoteDestination}) = _$MetadataImpl;
 
   factory _Metadata.fromJson(Map<String, dynamic> json) =
@@ -829,6 +850,8 @@ abstract class _Metadata implements Metadata {
   String get host;
   @override
   String get process;
+  @override
+  String get processPath;
   @override
   String get remoteDestination;
 
@@ -852,6 +875,8 @@ mixin _$Connection {
   DateTime get start => throw _privateConstructorUsedError;
   Metadata get metadata => throw _privateConstructorUsedError;
   List<String> get chains => throw _privateConstructorUsedError;
+  String get rule => throw _privateConstructorUsedError;
+  String get rulePayload => throw _privateConstructorUsedError;
 
   /// Serializes this Connection to a JSON map.
   Map<String, dynamic> toJson() => throw _privateConstructorUsedError;
@@ -875,7 +900,9 @@ abstract class $ConnectionCopyWith<$Res> {
       num? download,
       DateTime start,
       Metadata metadata,
-      List<String> chains});
+      List<String> chains,
+      String rule,
+      String rulePayload});
 
   $MetadataCopyWith<$Res> get metadata;
 }
@@ -901,6 +928,8 @@ class _$ConnectionCopyWithImpl<$Res, $Val extends Connection>
     Object? start = null,
     Object? metadata = null,
     Object? chains = null,
+    Object? rule = null,
+    Object? rulePayload = null,
   }) {
     return _then(_value.copyWith(
       id: null == id
@@ -927,6 +956,14 @@ class _$ConnectionCopyWithImpl<$Res, $Val extends Connection>
           ? _value.chains
           : chains // ignore: cast_nullable_to_non_nullable
               as List<String>,
+      rule: null == rule
+          ? _value.rule
+          : rule // ignore: cast_nullable_to_non_nullable
+              as String,
+      rulePayload: null == rulePayload
+          ? _value.rulePayload
+          : rulePayload // ignore: cast_nullable_to_non_nullable
+              as String,
     ) as $Val);
   }
 
@@ -955,7 +992,9 @@ abstract class _$$ConnectionImplCopyWith<$Res>
       num? download,
       DateTime start,
       Metadata metadata,
-      List<String> chains});
+      List<String> chains,
+      String rule,
+      String rulePayload});
 
   @override
   $MetadataCopyWith<$Res> get metadata;
@@ -980,6 +1019,8 @@ class __$$ConnectionImplCopyWithImpl<$Res>
     Object? start = null,
     Object? metadata = null,
     Object? chains = null,
+    Object? rule = null,
+    Object? rulePayload = null,
   }) {
     return _then(_$ConnectionImpl(
       id: null == id
@@ -1006,6 +1047,14 @@ class __$$ConnectionImplCopyWithImpl<$Res>
           ? _value._chains
           : chains // ignore: cast_nullable_to_non_nullable
               as List<String>,
+      rule: null == rule
+          ? _value.rule
+          : rule // ignore: cast_nullable_to_non_nullable
+              as String,
+      rulePayload: null == rulePayload
+          ? _value.rulePayload
+          : rulePayload // ignore: cast_nullable_to_non_nullable
+              as String,
     ));
   }
 }
@@ -1019,7 +1068,9 @@ class _$ConnectionImpl implements _Connection {
       this.download,
       required this.start,
       required this.metadata,
-      required final List<String> chains})
+      required final List<String> chains,
+      this.rule = "",
+      this.rulePayload = ""})
       : _chains = chains;
 
   factory _$ConnectionImpl.fromJson(Map<String, dynamic> json) =>
@@ -1044,8 +1095,15 @@ class _$ConnectionImpl implements _Connection {
   }
 
   @override
+  @JsonKey()
+  final String rule;
+  @override
+  @JsonKey()
+  final String rulePayload;
+
+  @override
   String toString() {
-    return 'Connection(id: $id, upload: $upload, download: $download, start: $start, metadata: $metadata, chains: $chains)';
+    return 'Connection(id: $id, upload: $upload, download: $download, start: $start, metadata: $metadata, chains: $chains, rule: $rule, rulePayload: $rulePayload)';
   }
 
   @override
@@ -1060,13 +1118,24 @@ class _$ConnectionImpl implements _Connection {
             (identical(other.start, start) || other.start == start) &&
             (identical(other.metadata, metadata) ||
                 other.metadata == metadata) &&
-            const DeepCollectionEquality().equals(other._chains, _chains));
+            const DeepCollectionEquality().equals(other._chains, _chains) &&
+            (identical(other.rule, rule) || other.rule == rule) &&
+            (identical(other.rulePayload, rulePayload) ||
+                other.rulePayload == rulePayload));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
   @override
-  int get hashCode => Object.hash(runtimeType, id, upload, download, start,
-      metadata, const DeepCollectionEquality().hash(_chains));
+  int get hashCode => Object.hash(
+      runtimeType,
+      id,
+      upload,
+      download,
+      start,
+      metadata,
+      const DeepCollectionEquality().hash(_chains),
+      rule,
+      rulePayload);
 
   /// Create a copy of Connection
   /// with the given fields replaced by the non-null parameter values.
@@ -1091,7 +1160,9 @@ abstract class _Connection implements Connection {
       final num? download,
       required final DateTime start,
       required final Metadata metadata,
-      required final List<String> chains}) = _$ConnectionImpl;
+      required final List<String> chains,
+      final String rule,
+      final String rulePayload}) = _$ConnectionImpl;
 
   factory _Connection.fromJson(Map<String, dynamic> json) =
       _$ConnectionImpl.fromJson;
@@ -1108,6 +1179,10 @@ abstract class _Connection implements Connection {
   Metadata get metadata;
   @override
   List<String> get chains;
+  @override
+  String get rule;
+  @override
+  String get rulePayload;
 
   /// Create a copy of Connection
   /// with the given fields replaced by the non-null parameter values.

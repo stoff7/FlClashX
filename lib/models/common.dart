@@ -49,6 +49,7 @@ class Metadata with _$Metadata {
     required String destinationPort,
     required String host,
     required String process,
+    @Default("") String processPath,
     required String remoteDestination,
   }) = _Metadata;
 
@@ -65,6 +66,8 @@ class Connection with _$Connection {
     required DateTime start,
     required Metadata metadata,
     required List<String> chains,
+    @Default("") String rule,
+    @Default("") String rulePayload,
   }) = _Connection;
 
   factory Connection.fromJson(Map<String, Object?> json) =>

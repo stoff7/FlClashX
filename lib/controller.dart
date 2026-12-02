@@ -1833,6 +1833,76 @@ class AppController {
     );
   }
 
+  Future<void> assignProcessRoute(String path) async {
+    if (!Platform.isWindows ||
+        !path.toLowerCase().endsWith('.exe') ||
+        path.contains(RegExp(r'[,\r\n]'))) {
+      return;
+    }
+    final profileId = _ref.read(currentProfileIdProvider);
+    if (profileId == null) return;
+    final config = await globalState.getProfileConfig(profileId);
+    final snippet = ClashConfigSnippet.fromJson(config);
+    final groups = snippet.proxyGroups
+        .map((group) => group.name)
+        .where((name) => name.isNotEmpty && !name.contains(RegExp(r'[,\r\n]')))
+        .toSet();
+    if (groups.isEmpty || !context.mounted) return;
+
+    final group = await globalState.showCommonDialog<String>(
+      child: Builder(
+        builder: (dialogContext) => SimpleDialog(
+          title: Text(appLocalizations.ruleTarget),
+          children: [
+            for (final name in groups)
+              SimpleDialogOption(
+                onPressed: () => Navigator.of(dialogContext).pop(name),
+                child: Text(name),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (group == null || !context.mounted) return;
+
+    final current = globalState.config.currentProfile;
+    if (current == null ||
+        current.id != profileId ||
+        current.isUpdating ||
+        globalState.config.scriptProps.currentScript != null) {
+      throw StateError(appLocalizations.profileParseErrorDesc);
+    }
+    final overrides = current.overrideData;
+    // Enabling this shortcut must not also enable unrelated paused rules.
+    if (!overrides.enable &&
+        (overrides.rule.type != OverrideRuleType.added ||
+            overrides.rule.rules.isNotEmpty)) {
+      throw StateError(appLocalizations.enableOverride);
+    }
+
+    final prefix = 'PROCESS-PATH,$path,';
+    final rules = [...overrides.rule.rules];
+    final index = rules.indexWhere(
+      (rule) => rule.value.toLowerCase().startsWith(prefix.toLowerCase()),
+    );
+    final value = '$prefix$group';
+    if (index >= 0) {
+      rules[index] = rules[index].copyWith(value: value);
+    } else {
+      // Existing explicit rules keep priority over a newly added process rule.
+      rules.add(Rule.value(value));
+    }
+    final updated = current.copyWith(
+      overrideData: overrides.copyWith(
+        enable: true,
+        rule: overrides.rule.updateRules((_) => rules),
+      ),
+    );
+    setProfile(updated);
+    savePreferencesDebounce();
+    setupClashConfigDebounce();
+  }
+
   Future<void> handleAddOrUpdate(WidgetRef ref, [Rule? rule]) async {
     final res = await globalState.showCommonDialog<Rule>(
       child: AddRuleDialog(
