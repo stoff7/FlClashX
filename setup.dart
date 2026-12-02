@@ -293,6 +293,8 @@ class Build {
     }
     reality.writeAsStringSync(source);
 
+    _patchRouteJournal(copyDir);
+
     // -modfile=X.mod reads X.sum next to it.
     final modfile = join(buildDir, "go.mod");
     File(join(_coreDir, "go.sum")).copySync(join(buildDir, "go.sum"));
@@ -301,6 +303,44 @@ class Build {
       'replace github.com/metacubex/mihomo => "${copyDir.replaceAll('\\', '/')}"\n',
     );
     return modfile;
+  }
+
+  static void _patchRouteJournal(String moduleDir) {
+    final file = File(join(moduleDir, "tunnel", "tunnel.go"));
+    var source = file.readAsStringSync();
+    void insert(String anchor, String replacement) {
+      if (anchor.allMatches(source).length != 1) {
+        throw "Route journal patch: unexpected mihomo source near $anchor";
+      }
+      source = source.replaceFirst(anchor, replacement);
+    }
+
+    insert(
+      'func logMetadata(metadata *C.Metadata, rule C.Rule, remoteConn C.Connection) {',
+      'var RouteJournalHook func(*C.Metadata, C.Rule, C.Connection, C.ProxyAdapter, error)\n\n'
+      'func logMetadata(metadata *C.Metadata, rule C.Rule, remoteConn C.Connection) {',
+    );
+    insert(
+      '\t\t\tif err != nil {\n\t\t\t\treturn nil, nil, err\n\t\t\t}\n\t\t\tlogMetadata',
+      '\t\t\tif err != nil {\n'
+      '\t\t\t\tif RouteJournalHook != nil { RouteJournalHook(metadata, rule, nil, proxy, err) }\n'
+      '\t\t\t\treturn nil, nil, err\n\t\t\t}\n\t\t\tlogMetadata',
+    );
+    insert(
+      '\tif err != nil {\n\t\treturn\n\t}\n\tlogMetadata',
+      '\tif err != nil {\n'
+      '\t\tif RouteJournalHook != nil { RouteJournalHook(metadata, rule, nil, proxy, err) }\n'
+      '\t\treturn\n\t}\n\tlogMetadata',
+    );
+    for (final connection in ['rawPc', 'remoteConn']) {
+      final indent = connection == 'rawPc' ? '\t\t\t' : '\t';
+      final anchor = 'logMetadata(metadata, rule, $connection)';
+      insert(
+        anchor,
+        '$anchor\n${indent}if RouteJournalHook != nil { RouteJournalHook(metadata, rule, $connection, proxy, nil) }',
+      );
+    }
+    file.writeAsStringSync(source);
   }
 
   static Future<List<String>> buildCore({
@@ -356,7 +396,7 @@ class Build {
         "go",
         "build",
         "-ldflags=-w -s -X github.com/metacubex/mihomo/constant.Version=$coreVersion",
-        "-tags=${tagsFor(target)}",
+        "-tags=${tagsFor(target)},flclash_routes",
         "-modfile=${await _patchedMihomoModfile()}",
         if (isLib) "-buildmode=c-shared",
         "-o",

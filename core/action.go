@@ -236,6 +236,13 @@ func handleAction(action *Action, result ActionResult) {
 		runLock.Unlock()
 		result.success(true)
 		return
+	case "routeJournal":
+		since, ok := action.Data.(float64)
+		if !ok {
+			since = -1
+		}
+		result.success(routeJournalSnapshot(since, action.Data == "clear"))
+		return
 	case getCountryCodeMethod:
 		ip, ok := action.Data.(string)
 		if !ok {

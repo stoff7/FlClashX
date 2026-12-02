@@ -275,6 +275,7 @@ enum ActionMethod {
   stopListener,
   startBrowserDirect,
   stopBrowserDirect,
+  routeJournal,
   getCountryCode,
   getMemory,
   crash,

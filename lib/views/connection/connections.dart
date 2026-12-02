@@ -14,8 +14,9 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import 'item.dart';
 import 'requests.dart';
+import 'route_journal.dart';
 
-enum _ConnTab { active, log }
+enum _ConnTab { active, log, routes }
 
 /// The merged "Connections" page: one nav entry hosting an Active/Log segmented
 /// switch over an IndexedStack of the two bodies. Owns the shared app-bar (actions,
@@ -110,6 +111,13 @@ class _ConnectionsViewState extends ConsumerState<ConnectionsView>
                       const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                   child: Text(appLocalizations.connectionsLog),
                 ),
+                if (system.isDesktop)
+                  _ConnTab.routes: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                    child: Text(Localizations.localeOf(context).languageCode == 'ru'
+                        ? 'Маршруты'
+                        : 'Routes'),
+                  ),
               },
             ),
           ),
@@ -127,6 +135,12 @@ class _ConnectionsViewState extends ConsumerState<ConnectionsView>
                 query: _query,
                 keywords: _keywords,
               ),
+              if (system.isDesktop)
+                RouteJournalBody(
+                  active: _tab == _ConnTab.routes,
+                  query: _query,
+                  keywords: _keywords,
+                ),
             ],
           ),
         ),
