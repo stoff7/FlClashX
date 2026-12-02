@@ -115,6 +115,29 @@ class TUNItem extends ConsumerWidget {
   }
 }
 
+class VivaldiBridgeItem extends StatelessWidget {
+  const VivaldiBridgeItem({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = globalState.appController;
+    return ValueListenableBuilder<bool>(
+      valueListenable: controller.browserBridgeEnabled,
+      builder: (context, enabled, _) => ListItem.switchItem(
+        title: const Text('Vivaldi'),
+        subtitle: Text(appLocalizations.vivaldiBridgeDesc),
+        delegate: SwitchDelegate(
+          value: enabled,
+          onChanged: (value) => globalState.safeRun(
+            () => controller.setBrowserBridgeEnabled(value),
+            silence: false,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class WindowsNetworkGuardItem extends ConsumerWidget {
   const WindowsNetworkGuardItem({super.key});
 
@@ -466,6 +489,7 @@ final networkItems = [
       const OverrideNetworkSettingsItemNetwork(),
       if (system.isDesktop) const TUNItem(),
       if (Platform.isWindows) const WindowsNetworkGuardItem(),
+      if (Platform.isMacOS || Platform.isWindows) const VivaldiBridgeItem(),
       if (Platform.isMacOS) const AutoSetSystemDnsItem(),
       const TunStackItem(),
       if (!system.isDesktop) ...[

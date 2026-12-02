@@ -7,7 +7,14 @@
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
-  <h1>Cookies сайта</h1>
+  <section aria-labelledby="tunnel-title">
+    <h1 id="tunnel-title">Туннель FlClashX</h1>
+    <p id="tunnel-status" role="status">Проверяю состояние…</p>
+    <button id="refresh-tunnel" type="button">Обновить</button>
+    <button id="connect-tunnel" type="button" disabled>Подключить</button>
+    <button id="disconnect-tunnel" type="button" disabled>Отключить</button>
+  </section>
+  <h2>Cookies сайта</h2>
   <p id="site"></p>
   <fieldset id="route" disabled>
     <legend>Маршрут сайта</legend>

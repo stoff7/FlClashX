@@ -1,4 +1,5 @@
 {
+  "vivaldiBridgeDesc": "允许 FlClashX 扩展查看连接状态以及连接或断开。",
   "windowsNetworkGuard": "断网保护（实验性功能）",
   "windowsNetworkGuardDesc": "需要 TUN 和 Windows 服务。连接失败时，可关闭此功能以移除过滤规则。",
   "hwidDeviceLimitReached": "已达到设备数量上限",

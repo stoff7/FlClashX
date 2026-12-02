@@ -1,4 +1,5 @@
 {
+  "vivaldiBridgeDesc": "FlClashX 拡張機能に接続状態の確認と接続・切断を許可します。",
   "windowsNetworkGuard": "キルスイッチ（実験的機能）",
   "windowsNetworkGuardDesc": "TUN と Windows サービスが必要です。接続に失敗した場合は、この機能をオフにするとフィルターが解除されます。",
   "hwidDeviceLimitReached": "デバイス数の上限に達しました",

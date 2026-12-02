@@ -7,6 +7,52 @@ const list = document.querySelector('#cookies');
 const confirm = document.querySelector('#confirm');
 const description = document.querySelector('#description');
 
+const tunnelStatus = document.querySelector('#tunnel-status');
+const refreshTunnel = document.querySelector('#refresh-tunnel');
+const connectTunnel = document.querySelector('#connect-tunnel');
+const disconnectTunnel = document.querySelector('#disconnect-tunnel');
+
+async function controlTunnel(command) {
+  refreshTunnel.disabled = true;
+  connectTunnel.disabled = true;
+  disconnectTunnel.disabled = true;
+  tunnelStatus.textContent = 'Проверяю состояние…';
+  try {
+    const reply = await chrome.runtime.sendNativeMessage(
+      'com.flclashx.browser', { command },
+    );
+    switch (reply?.state) {
+      case 'connected':
+        tunnelStatus.textContent = 'Подключён';
+        disconnectTunnel.disabled = false;
+        break;
+      case 'disconnected':
+        tunnelStatus.textContent = 'Отключён';
+        connectTunnel.disabled = false;
+        break;
+      case 'busy':
+        tunnelStatus.textContent = 'Клиент выполняет предыдущую команду.';
+        break;
+      default:
+        tunnelStatus.textContent = {
+          client_unavailable: 'Откройте FlClashX и включите связь с Vivaldi.',
+          no_profile: 'Сначала выберите профиль в FlClashX.',
+          operation_failed: 'Команда не выполнена. Проверьте FlClashX.',
+        }[reply?.error] ?? 'Не удалось получить состояние FlClashX.';
+        break;
+    }
+  } catch {
+    tunnelStatus.textContent = 'Компонент Native Messaging недоступен.';
+  } finally {
+    refreshTunnel.disabled = false;
+  }
+}
+
+refreshTunnel.addEventListener('click', () => controlTunnel('status'));
+connectTunnel.addEventListener('click', () => controlTunnel('connect'));
+disconnectTunnel.addEventListener('click', () => controlTunnel('disconnect'));
+controlTunnel('status');
+
 async function initialize() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   const url = tab?.url && new URL(tab.url);

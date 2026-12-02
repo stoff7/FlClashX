@@ -1,4 +1,5 @@
 {
+  "vivaldiBridgeDesc": "Allow the FlClashX extension to read connection status and connect or disconnect.",
   "windowsNetworkGuard": "Kill switch (experimental)",
   "windowsNetworkGuardDesc": "Requires TUN and the Windows helper. If a connection fails, turn this off to release the filters.",
   "hwidDeviceLimitReached": "Device limit reached",

@@ -35,6 +35,7 @@ class ClashService extends ClashHandlerInterface {
   int _crashCount = 0;
   DateTime? _lastCrashTime;
   bool _recovering = false;
+  bool get isRecovering => _recovering;
   int _coreLossGeneration = 0;
   bool _destroyed = false;
   // Set while an intentional teardown is in flight (shutdown/destroy, e.g. from

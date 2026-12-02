@@ -44,6 +44,7 @@ class MessageLookup extends MessageLookupByLibrary {
 
   final messages = _notInlinedMessages(_notInlinedMessages);
   static Map<String, Function> _notInlinedMessages(_) => <String, Function>{
+    "vivaldiBridgeDesc": MessageLookupByLibrary.simpleMessage("Allow the FlClashX extension to read connection status and connect or disconnect."),
     "windowsNetworkGuard": MessageLookupByLibrary.simpleMessage("Kill switch (experimental)"),
     "windowsNetworkGuardDesc": MessageLookupByLibrary.simpleMessage("Requires TUN and the Windows helper. If a connection fails, turn this off to release the filters."),
     "hwidDeviceLimitReached": MessageLookupByLibrary.simpleMessage("Device limit reached"),

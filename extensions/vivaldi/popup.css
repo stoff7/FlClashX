@@ -51,3 +51,9 @@ fieldset {
 fieldset[hidden] {
   display: none;
 }
+
+
+section {
+  border-bottom: 1px solid GrayText;
+  padding-bottom: 12px;
+}

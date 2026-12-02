@@ -59,6 +59,14 @@ jobs:
           BUILD_COMMIT: ${{ github.sha }}
         run: dart setup.dart windows --arch amd64 --env stable
 
+      - name: Package Vivaldi extension and host
+        shell: pwsh
+        run: |
+          go -C extensions/vivaldi/host build -o "$PWD/dist/FlClashXBrowserHost.exe" .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $files = @('manifest.json', 'popup.html', 'popup.css', 'popup.mjs', 'cookies.mjs', 'README.md')
+          Compress-Archive -Path ($files | ForEach-Object { "extensions/vivaldi/$_" }) -DestinationPath dist/FlClashX-vivaldi.zip
+
       - name: Verify packages and record checksums
         shell: pwsh
         run: |
@@ -68,7 +76,9 @@ jobs:
           }
           $files = @(
             'FlClashX-windows-amd64-setup.exe',
-            'FlClashX-windows-amd64.zip'
+            'FlClashX-windows-amd64.zip',
+            'FlClashXBrowserHost.exe',
+            'FlClashX-vivaldi.zip'
           )
           foreach ($name in $files) {
             $file = Join-Path dist $name

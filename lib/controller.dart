@@ -20,6 +20,7 @@ import 'package:path/path.dart' hide windows;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'common/browser_bridge.dart';
 import 'common/common.dart';
 import 'common/site_route_link.dart';
 import 'common/windows_network_guard.dart';
@@ -142,6 +143,61 @@ class AppController {
     // this caller.
     _statusOp = op.catchError((_) {});
     return op;
+  }
+
+  final browserBridgeEnabled = ValueNotifier(false);
+  late final _browserBridge = DesktopBrowserBridge(_handleBrowserCommand);
+  bool _browserBridgeChanging = false;
+  bool _exiting = false;
+
+  Future<void> setBrowserBridgeEnabled(bool enabled) async {
+    if ((!Platform.isMacOS && !Platform.isWindows) ||
+        _browserBridgeChanging ||
+        _exiting) {
+      return;
+    }
+    _browserBridgeChanging = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (enabled) {
+        await _browserBridge.start();
+        if (_exiting) {
+          await _browserBridge.stop();
+          return;
+        }
+      }
+      if (!await prefs.setBool(browserBridgePreferenceKey, enabled)) {
+        if (enabled) await _browserBridge.stop();
+        throw StateError('Could not save browser integration setting');
+      }
+      browserBridgeEnabled.value = enabled;
+      if (!enabled) await _browserBridge.stop();
+    } finally {
+      _browserBridgeChanging = false;
+    }
+  }
+
+  Future<Map<String, String>> _handleBrowserCommand(String command) async {
+    if (_exiting || !browserBridgeEnabled.value) {
+      return {'error': 'client_unavailable'};
+    }
+    if (_statusOpInFlight || clashService?.isRecovering == true) {
+      return {'state': 'busy'};
+    }
+    switch (command) {
+      case 'connect':
+        if (_ref.read(currentProfileProvider) == null) {
+          return {'error': 'no_profile'};
+        }
+        if (!globalState.isStart) await updateStatus(true);
+        if (!globalState.isStart) return {'error': 'operation_failed'};
+        break;
+      case 'disconnect':
+        // Also release an existing experimental guard after a failed connect.
+        await updateStatus(false);
+        break;
+    }
+    return {'state': globalState.isStart ? 'connected' : 'disconnected'};
   }
 
   final windowsGuardEnabled = ValueNotifier(false);
@@ -1244,6 +1300,12 @@ class AppController {
   }
 
   Future<void> handleExit() async {
+    _exiting = true;
+    try {
+      await _browserBridge.stop();
+    } catch (error) {
+      commonPrint.log('Unable to close browser bridge: $error');
+    }
     _statusEpoch++;
     cancelDesktopNetworkRecovery();
     // Bound the cleanup instead of pre-arming a 300ms hard-exit timer. On macOS the
@@ -1279,6 +1341,12 @@ class AppController {
   }
 
   Future<void> handleRestart() async {
+    _exiting = true;
+    try {
+      await _browserBridge.stop();
+    } catch (error) {
+      commonPrint.log('Unable to close browser bridge: $error');
+    }
     _statusEpoch++;
     cancelDesktopNetworkRecovery();
     commonPrint.log("Starting application restart...");
@@ -1323,6 +1391,12 @@ class AppController {
   }
 
   Future handleClear() async {
+    _exiting = true;
+    try {
+      await _browserBridge.stop();
+    } catch (error) {
+      commonPrint.log('Unable to close browser bridge: $error');
+    }
     _statusEpoch++;
     cancelDesktopNetworkRecovery();
     try {
@@ -1547,6 +1621,16 @@ class AppController {
     await _handlePreference();
     await _handlerDisclaimer();
     _ref.read(initProvider.notifier).value = true;
+    if ((Platform.isMacOS || Platform.isWindows) && !_exiting) {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool(browserBridgePreferenceKey) == true) {
+        try {
+          await setBrowserBridgeEnabled(true);
+        } catch (error) {
+          commonPrint.log('Browser bridge startup failed: $error');
+        }
+      }
+    }
   }
 
   Future<void> _initStatus() async {

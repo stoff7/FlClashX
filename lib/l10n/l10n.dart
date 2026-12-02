@@ -130,6 +130,11 @@ class AppLocalizations {
   }
 
   /// `HWID binding is not supported on this platform.`
+  String get vivaldiBridgeDesc => Intl.message(
+        'Allow the FlClashX extension to read connection status and connect or disconnect.',
+        name: 'vivaldiBridgeDesc',
+      );
+
   String get windowsNetworkGuard => Intl.message(
         'Kill switch (experimental)',
         name: 'windowsNetworkGuard',
