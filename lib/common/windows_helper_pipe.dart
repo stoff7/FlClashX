@@ -23,6 +23,24 @@ Future<String?> callWindowsHelper(Map<String, Object> message) async {
   }
 }
 
+Future<bool> windowsHelperDefinitelyStopped() async {
+  if (!Platform.isWindows) return true;
+  try {
+    return await Isolate.run(() {
+      final arena = Arena();
+      try {
+        return _servicePid(arena) == 0;
+      } finally {
+        arena.releaseAll();
+      }
+    });
+  } catch (_) {
+    return false;
+  }
+}
+
+// A zero result means SCM confirmed the service is absent or stopped.
+// Null means the state could not be determined or is transitioning.
 int? _servicePid(Arena arena) {
   final manager = OpenSCManager(nullptr, nullptr, SC_MANAGER_CONNECT);
   if (manager == 0) return null;
@@ -32,7 +50,8 @@ int? _servicePid(Arena arena) {
       appHelperService.toNativeUtf16(allocator: arena),
       SERVICE_QUERY_STATUS,
     );
-    if (service == 0) return null;
+    if (service == 0)
+      return GetLastError() == ERROR_SERVICE_DOES_NOT_EXIST ? 0 : null;
     try {
       final status = arena<SERVICE_STATUS_PROCESS>();
       final result = QueryServiceStatusEx(
@@ -42,9 +61,13 @@ int? _servicePid(Arena arena) {
         sizeOf<SERVICE_STATUS_PROCESS>(),
         arena<Uint32>(),
       );
-      return result != 0 && status.ref.dwCurrentState == SERVICE_RUNNING
-          ? status.ref.dwProcessId
-          : null;
+      if (result == 0) return null;
+      return switch (status.ref.dwCurrentState) {
+        SERVICE_RUNNING =>
+          status.ref.dwProcessId == 0 ? null : status.ref.dwProcessId,
+        SERVICE_STOPPED => 0,
+        _ => null,
+      };
     } finally {
       CloseServiceHandle(service);
     }

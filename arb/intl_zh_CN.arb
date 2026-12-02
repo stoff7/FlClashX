@@ -1,4 +1,6 @@
 {
+  "windowsNetworkGuard": "断网保护（实验性功能）",
+  "windowsNetworkGuardDesc": "需要 TUN 和 Windows 服务。连接失败时，可关闭此功能以移除过滤规则。",
   "hwidDeviceLimitReached": "已达到设备数量上限",
   "rule": "按规则",
   "global": "全局",

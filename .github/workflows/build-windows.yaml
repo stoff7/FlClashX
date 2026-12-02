@@ -46,8 +46,8 @@ jobs:
       - name: Get Flutter dependencies
         run: flutter pub get
 
-      - name: Test Happ subscription conversion
-        run: flutter test test/xray_test.dart
+      - name: Test profile and Windows protection logic
+        run: flutter test test/xray_test.dart test/connection_snapshot_test.dart test/site_route_link_test.dart test/windows_network_guard_test.dart
 
       - name: Download pinned Go modules
         working-directory: core

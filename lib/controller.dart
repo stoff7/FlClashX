@@ -22,6 +22,8 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'common/common.dart';
 import 'common/site_route_link.dart';
+import 'common/windows_network_guard.dart';
+import 'common/windows_helper_pipe.dart';
 import 'models/models.dart';
 import 'plugins/vpn.dart';
 import 'views/profiles/override_profile.dart';
@@ -142,6 +144,47 @@ class AppController {
     return op;
   }
 
+  final windowsGuardEnabled = ValueNotifier(false);
+  final _windowsGuard = const WindowsNetworkGuard();
+
+  Future<void> setWindowsGuardEnabled(bool enabled) {
+    final op = _statusOp.then((_) async {
+      if (!Platform.isWindows || globalState.isStart) return;
+      if (!enabled) await _releaseWindowsGuard();
+      final prefs = await SharedPreferences.getInstance();
+      if (!await prefs.setBool(windowsGuardPreferenceKey, enabled)) {
+        throw StateError('Could not save Windows network guard setting');
+      }
+      windowsGuardEnabled.value = enabled;
+    });
+    _statusOp = op.catchError((_) {});
+    return op;
+  }
+
+  Future<void> _releaseWindowsGuard() async {
+    if (await windowsHelperDefinitelyStopped()) return;
+    await _windowsGuard.release();
+  }
+
+  Future<void> _armWindowsGuard() async {
+    if (_ref.read(currentProfileProvider) == null ||
+        !_ref.read(patchClashConfigProvider).tun.enable ||
+        !_ref.read(realTunEnableProvider) ||
+        !await request.pingHelper()) {
+      throw StateError('Windows network guard requires a profile, TUN and the current helper');
+    }
+    await _windowsGuard.arm();
+  }
+
+  Future<bool> _startListenersWithGuard() => windowsGuardEnabled.value
+      ? _windowsGuard.startProtected(
+          startListeners: () => globalState.handleStart([updateTraffic]),
+          stopListeners: () async {
+            await globalState.handleStop();
+          },
+        )
+      : globalState.handleStart([updateTraffic]);
+
   bool _desktopCoreUnavailable = false;
 
   Future<void> _restoreDesktopCore() async {
@@ -156,9 +199,18 @@ class AppController {
       final epoch = _statusEpoch;
       final wasConnected = globalState.isStart;
       final startTime = globalState.startTime;
+      if (wasConnected && windowsGuardEnabled.value) {
+        await _armWindowsGuard();
+      }
       await _restoreDesktopCore();
       if (epoch == _statusEpoch && wasConnected) {
-        final started = await globalState.handleStart([updateTraffic]);
+        final bool started;
+        try {
+          started = await _startListenersWithGuard();
+        } catch (_) {
+          globalState.startTime = startTime;
+          rethrow;
+        }
         if (!started) {
           // Keep the start intent for the next retry. A queued Disconnect
           // clears it before that retry enters the serialized status queue.
@@ -195,6 +247,7 @@ class AppController {
   }
 
   Future<void> _updateStatus(bool isStart) async {
+    final epoch = _statusEpoch;
     await StatusBarManager.updateIcon(isConnected: isStart);
 
     if (isStart) {
@@ -212,9 +265,24 @@ class AppController {
       detectionState.markChecking();
       // Initialize foreground notification cache before starting
       initForegroundCache();
-      final started = await globalState.handleStart([
-        updateTraffic,
-      ]);
+      final bool started;
+      if (windowsGuardEnabled.value) {
+        try {
+          // Prepare the reserved TUN name with listeners idle, then arm the
+          // firewall before the listener can open the tunnel.
+          await _setupClashConfig();
+          if (epoch != _statusEpoch) return;
+          await _armWindowsGuard();
+          if (epoch != _statusEpoch) return;
+          started = await _startListenersWithGuard();
+        } catch (error) {
+          commonPrint.log('Protected connection failed: $error');
+          globalState.showNotifier(error.toString());
+          return;
+        }
+      } else {
+        started = await globalState.handleStart([updateTraffic]);
+      }
       if (!started) {
         // Bring-up failed (VPN consent denied / establish failed): undo the
         // optimistic "connected" UI instead of leaving a ticking-but-dead state
@@ -260,6 +328,9 @@ class AppController {
       _ref.read(trafficsProvider.notifier).clear();
       _ref.read(totalTrafficProvider.notifier).value = Traffic();
       _ref.read(runTimeProvider.notifier).value = null;
+      if (Platform.isWindows && windowsGuardEnabled.value) {
+        await _releaseWindowsGuard();
+      }
       addCheckIpNumDebounce();
     }
   }
@@ -808,7 +879,10 @@ class AppController {
       return;
     }
     final realTunEnable = _ref.read(realTunEnableProvider);
-    final realPatchConfig = patchConfig.copyWith.tun(enable: realTunEnable);
+    final realPatchConfig = patchConfig.copyWith.tun(
+      enable: realTunEnable,
+      device: windowsGuardEnabled.value ? windowsGuardTunDevice : patchConfig.tun.device,
+    );
     final params = await globalState.getSetupParams(
       pathConfig: realPatchConfig,
     );
@@ -1352,6 +1426,10 @@ class AppController {
     FlutterError.onError = (details) {
       commonPrint.log(details.stack.toString());
     };
+    if (Platform.isWindows) {
+      final prefs = await SharedPreferences.getInstance();
+      windowsGuardEnabled.value = prefs.getBool(windowsGuardPreferenceKey) ?? false;
+    }
     updateTray(true);
     // Desktop only (clashService is null on Android): on an unexpected core-process
     // death, respawn it AND re-init/re-apply (and re-start the tunnel if it was up).
@@ -1399,7 +1477,9 @@ class AppController {
         ? true
         : _ref.read(appSettingProvider).autoRun;
 
-    await updateStatus(status);
+    // A previous app crash may have left the helper filters in place.
+    // Launching the UI without auto-connect is not a disconnect request.
+    if (status || !windowsGuardEnabled.value) await updateStatus(status);
     if (!status) {
       addCheckIpNumDebounce();
     }

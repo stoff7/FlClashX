@@ -1,4 +1,6 @@
 {
+  "windowsNetworkGuard": "Kill switch (экспериментальный)",
+  "windowsNetworkGuardDesc": "Требуются TUN и служба Windows. Если подключение не удалось, выключите этот режим, чтобы снять фильтры.",
   "hwidDeviceLimitReached": "Достигнут лимит устройств",
   "includeInVpn": "Включить в VPN",
   "excludeFromVpn": "Исключить из VPN",

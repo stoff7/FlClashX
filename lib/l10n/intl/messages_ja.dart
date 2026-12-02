@@ -42,6 +42,8 @@ class MessageLookup extends MessageLookupByLibrary {
 
   final messages = _notInlinedMessages(_notInlinedMessages);
   static Map<String, Function> _notInlinedMessages(_) => <String, Function>{
+    "windowsNetworkGuard": MessageLookupByLibrary.simpleMessage("キルスイッチ（実験的機能）"),
+    "windowsNetworkGuardDesc": MessageLookupByLibrary.simpleMessage("TUN と Windows サービスが必要です。接続に失敗した場合は、この機能をオフにするとフィルターが解除されます。"),
     "hwidDeviceLimitReached": MessageLookupByLibrary.simpleMessage("デバイス数の上限に達しました"),
     "about": MessageLookupByLibrary.simpleMessage("について"),
     "accessControl": MessageLookupByLibrary.simpleMessage("アクセス制御"),

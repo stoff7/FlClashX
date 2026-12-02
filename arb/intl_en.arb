@@ -1,4 +1,6 @@
 {
+  "windowsNetworkGuard": "Kill switch (experimental)",
+  "windowsNetworkGuardDesc": "Requires TUN and the Windows helper. If a connection fails, turn this off to release the filters.",
   "hwidDeviceLimitReached": "Device limit reached",
   "includeInVpn": "Include in VPN",
   "excludeFromVpn": "Exclude from VPN",

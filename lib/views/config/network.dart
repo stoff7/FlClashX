@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flclashx/common/common.dart';
 import 'package:flclashx/enum/enum.dart';
 import 'package:flclashx/models/models.dart';
+import 'package:flclashx/providers/app.dart';
 import 'package:flclashx/providers/config.dart';
 import 'package:flclashx/state.dart';
 import 'package:flclashx/widgets/widgets.dart';
@@ -109,6 +110,32 @@ class TUNItem extends ConsumerWidget {
                 ),
               );
         },
+      ),
+    );
+  }
+}
+
+class WindowsNetworkGuardItem extends ConsumerWidget {
+  const WindowsNetworkGuardItem({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final running = ref.watch(runTimeProvider) != null;
+    final controller = globalState.appController;
+    return ValueListenableBuilder<bool>(
+      valueListenable: controller.windowsGuardEnabled,
+      builder: (context, enabled, _) => ListItem.switchItem(
+        title: Text(appLocalizations.windowsNetworkGuard),
+        subtitle: Text(appLocalizations.windowsNetworkGuardDesc),
+        delegate: SwitchDelegate(
+          value: enabled,
+          onChanged: running
+              ? null
+              : (value) => globalState.safeRun(
+                    () => controller.setWindowsGuardEnabled(value),
+                    silence: false,
+                  ),
+        ),
       ),
     );
   }
@@ -438,6 +465,7 @@ final networkItems = [
     items: [
       const OverrideNetworkSettingsItemNetwork(),
       if (system.isDesktop) const TUNItem(),
+      if (Platform.isWindows) const WindowsNetworkGuardItem(),
       if (Platform.isMacOS) const AutoSetSystemDnsItem(),
       const TunStackItem(),
       if (!system.isDesktop) ...[

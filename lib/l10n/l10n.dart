@@ -130,6 +130,16 @@ class AppLocalizations {
   }
 
   /// `HWID binding is not supported on this platform.`
+  String get windowsNetworkGuard => Intl.message(
+        'Kill switch (experimental)',
+        name: 'windowsNetworkGuard',
+      );
+
+  String get windowsNetworkGuardDesc => Intl.message(
+        'Requires TUN and the Windows helper. If a connection fails, turn this off to release the filters.',
+        name: 'windowsNetworkGuardDesc',
+      );
+
   String get hwidDeviceLimitReached => Intl.message(
         'Device limit reached',
         name: 'hwidDeviceLimitReached',
