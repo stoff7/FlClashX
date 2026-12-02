@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -22,11 +23,14 @@ const maxMessage = 4096
 
 type request struct {
 	Command string `json:"command"`
+	Origin  string `json:"origin,omitempty"`
 }
 
 type reply struct {
-	State string `json:"state,omitempty"`
-	Error string `json:"error,omitempty"`
+	State    string `json:"state,omitempty"`
+	Error    string `json:"error,omitempty"`
+	Username string `json:"username,omitempty"`
+	Password string `json:"password,omitempty"`
 }
 
 type endpoint struct {
@@ -62,11 +66,16 @@ func serve(input io.Reader) reply {
 		return reply{Error: "invalid_request"}
 	}
 	switch command.Command {
-	case "status", "connect", "disconnect":
-		return execute(command.Command)
-	default:
-		return reply{Error: "invalid_request"}
+	case "status", "connect", "disconnect", "direct_prepare", "direct_stop":
+		if command.Origin == "" {
+			return execute(command)
+		}
+	case "direct_open":
+		if len(command.Origin) > 0 && len(command.Origin) <= 2048 {
+			return execute(command)
+		}
 	}
+	return reply{Error: "invalid_request"}
 }
 
 func writeReply(out io.Writer, response reply) {
@@ -79,7 +88,7 @@ func writeReply(out io.Writer, response reply) {
 	}
 }
 
-func execute(command string) reply {
+func execute(command request) reply {
 	directory, err := bridgeDirectory()
 	if err != nil {
 		return reply{Error: "client_unavailable"}
@@ -102,8 +111,15 @@ func execute(command string) reply {
 		return reply{Error: "client_unavailable"}
 	}
 
-	url := "http://127.0.0.1:" + strconv.Itoa(server.Port) + "/" + command
-	call, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(nil))
+	target := url.URL{
+		Scheme: "http",
+		Host:   "127.0.0.1:" + strconv.Itoa(server.Port),
+		Path:   "/" + command.Command,
+	}
+	if command.Origin != "" {
+		target.RawQuery = url.Values{"origin": {command.Origin}}.Encode()
+	}
+	call, err := http.NewRequest(http.MethodPost, target.String(), bytes.NewReader(nil))
 	if err != nil {
 		return reply{Error: "client_unavailable"}
 	}

@@ -14,12 +14,32 @@
     <button id="connect-tunnel" type="button" disabled>Подключить</button>
     <button id="disconnect-tunnel" type="button" disabled>Отключить</button>
   </section>
+  <section id="direct" aria-labelledby="direct-title" hidden>
+    <h2 id="direct-title">Отдельное окно DIRECT</h2>
+    <p>Внешние веб-запросы этого окна идут через DIRECT. Для входа на сайты используется отдельный профиль.</p>
+    <button id="direct-prepare" type="button">Подготовить окно</button>
+    <button id="direct-stop" type="button">Завершить DIRECT</button>
+    <div id="direct-credentials" hidden>
+      <p>В окне Vivaldi введите имя <strong>flclashx</strong> и пароль прокси:</p>
+      <input id="direct-password" type="text" readonly aria-label="Пароль прокси">
+      <button id="direct-copy" type="button">Скопировать пароль</button>
+      <button id="direct-open" type="button">Открыть текущий сайт</button>
+    </div>
+    <p id="direct-status" role="status"></p>
+  </section>
   <section id="study" aria-labelledby="study-title" hidden>
     <h2 id="study-title">Запросы сайта</h2>
     <p>Наблюдение длится 10 минут. Можно временно блокировать отдельные адреса в этой вкладке.</p>
     <button id="study-start" type="button" disabled>Начать наблюдение</button>
     <button id="study-refresh" type="button" hidden>Обновить список</button>
     <button id="study-stop" type="button" hidden>Снять фильтры и завершить</button>
+    <div id="study-preset" hidden>
+      <p id="study-preset-status"></p>
+      <button id="study-try" type="button" hidden>Попробовать блокировку счётчиков</button>
+      <button id="study-save" type="button" hidden>Сохранить заблокированные адреса</button>
+      <button id="study-apply" type="button" hidden>Применить сохранённые фильтры</button>
+      <button id="study-clear" type="button" hidden>Удалить сохранённый список</button>
+    </div>
     <p id="study-status" role="status"></p>
     <ul id="study-hosts"></ul>
   </section>

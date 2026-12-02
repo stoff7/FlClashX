@@ -69,7 +69,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $files = @(
             'manifest.json', 'popup.html', 'popup.css', 'popup.mjs', 'cookies.mjs',
-            'study-policy.mjs', 'study-popup.mjs', 'study-worker.mjs', 'README.md'
+            'direct-popup.mjs', 'study-policy.mjs', 'study-popup.mjs', 'study-worker.mjs', 'README.md'
           )
           Compress-Archive -Path ($files | ForEach-Object { "extensions/vivaldi/$_" }) -DestinationPath dist/FlClashX-vivaldi.zip
 

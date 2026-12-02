@@ -42,3 +42,27 @@ export function destinationRule(study, host, id) {
 export function isStudyRule(rule) {
   return rule.id >= ruleIdBase && rule.id < ruleIdBase + maxDestinations;
 }
+
+export function presetForOrigin(origin) {
+  if (typeof origin !== 'string' || webOrigin(origin) !== origin) return null;
+  const { hostname } = new URL(origin);
+  if (['mail.yandex.ru', 'mail.yandex.com', 'mail.ya.ru'].includes(hostname)) {
+    return { name: 'Яндекс Почта', candidates: ['mc.yandex.ru', 'mc.yandex.com'] };
+  }
+  if (['vkvideo.ru', 'www.vkvideo.ru'].includes(hostname)) {
+    return { name: 'VK Видео', candidates: ['top-fwz1.mail.ru', 'mytopf.com'] };
+  }
+  return null;
+}
+
+export function presetHosts(value) {
+  if (!Array.isArray(value)) return [];
+  return [...new Set(value.filter(host => {
+    if (typeof host !== 'string' || host.length === 0 || host.length > 255) return false;
+    try {
+      return new URL(`https://${host}/`).hostname === host;
+    } catch {
+      return false;
+    }
+  }))].slice(0, maxDestinations);
+}

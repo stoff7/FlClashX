@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  destinationRule, isStudyRule, maxDestinations, observedHost, ruleIdBase,
+  destinationRule, isStudyRule, maxDestinations, observedHost, presetForOrigin,
+  presetHosts, ruleIdBase,
 } from '../study-policy.mjs';
 
 const study = { tabId: 7, origin: 'https://example.ru' };
@@ -45,4 +46,22 @@ test('escapes IP literals and reserves only study rule IDs', () => {
   }
   assert.equal(isStudyRule({ id: ruleIdBase - 1 }), false);
   assert.equal(isStudyRule({ id: ruleIdBase + maxDestinations }), false);
+});
+
+test('limits reusable filters to the supported mail and video sites', () => {
+  assert.deepEqual(presetForOrigin('https://mail.yandex.ru').candidates,
+    ['mc.yandex.ru', 'mc.yandex.com']);
+  assert.deepEqual(presetForOrigin('https://vkvideo.ru').candidates,
+    ['top-fwz1.mail.ru', 'mytopf.com']);
+  assert.equal(presetForOrigin('https://vkvideo.ru.example'), null);
+  assert.equal(presetForOrigin('https://mail.yandex.ru/inbox'), null);
+  assert.equal(presetForOrigin(null), null);
+});
+
+test('accepts only canonical hosts and deduplicates saved filters', () => {
+  assert.deepEqual(presetHosts([
+    'tracker.example', 'tracker.example', '[2001:db8::1]', '192.0.2.1',
+    'tracker.example:8080', 'tracker.example/path', 'tracker.example?secret=demo',
+    'user@tracker.example', null,
+  ]), ['tracker.example', '[2001:db8::1]', '192.0.2.1']);
 });

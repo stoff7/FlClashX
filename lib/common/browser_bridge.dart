@@ -11,7 +11,7 @@ const browserBridgePreferenceKey = 'browserBridgeEnabled';
 class DesktopBrowserBridge {
   DesktopBrowserBridge(this.onCommand);
 
-  final Future<Map<String, String>> Function(String) onCommand;
+  final Future<Map<String, String>> Function(String, {String? origin}) onCommand;
   HttpServer? _server;
   File? _endpoint;
 
@@ -102,6 +102,12 @@ class DesktopBrowserBridge {
         '/status' => await onCommand('status'),
         '/connect' => await onCommand('connect'),
         '/disconnect' => await onCommand('disconnect'),
+        '/direct_prepare' => await onCommand('direct_prepare'),
+        '/direct_open' => await onCommand(
+            'direct_open',
+            origin: request.uri.queryParameters['origin'],
+          ),
+        '/direct_stop' => await onCommand('direct_stop'),
         _ => {'error': 'invalid_request'},
       };
     } catch (_) {

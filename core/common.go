@@ -251,6 +251,7 @@ func updateListeners() {
 
 // stopListeners stops all active listeners
 func stopListeners() {
+	stopBrowserDirect()
 	listener.ReCreateHTTP(0, tunnel.Tunnel)
 	listener.ReCreateSocks(0, tunnel.Tunnel)
 	listener.ReCreateRedir(0, tunnel.Tunnel)

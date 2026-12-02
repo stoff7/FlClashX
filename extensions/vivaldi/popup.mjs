@@ -1,5 +1,6 @@
 import { deletePageCookie, listPageCookies } from './cookies.mjs';
 import { setupSiteStudy } from './study-popup.mjs';
+import { setupDirectWindow } from './direct-popup.mjs';
 
 const load = document.querySelector('#load');
 const site = document.querySelector('#site');
@@ -63,6 +64,7 @@ async function initialize() {
   }
   site.textContent = url.hostname;
   setupSiteStudy(tab.id, url.origin);
+  setupDirectWindow(url.origin);
   const route = document.querySelector('#route');
   const subdomains = document.querySelector('#subdomains');
   const openRoute = document.querySelector('#open-route');

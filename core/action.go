@@ -222,6 +222,20 @@ func handleAction(action *Action, result ActionResult) {
 	case stopListenerMethod:
 		result.success(handleStopListener())
 		return
+	case "startBrowserDirect":
+		config, err := startBrowserDirect()
+		if err != nil {
+			result.error(err.Error())
+			return
+		}
+		result.success(config)
+		return
+	case "stopBrowserDirect":
+		runLock.Lock()
+		stopBrowserDirect()
+		runLock.Unlock()
+		result.success(true)
+		return
 	case getCountryCodeMethod:
 		ip, ok := action.Data.(string)
 		if !ok {

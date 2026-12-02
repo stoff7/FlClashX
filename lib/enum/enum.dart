@@ -273,6 +273,8 @@ enum ActionMethod {
   stopLog,
   startListener,
   stopListener,
+  startBrowserDirect,
+  stopBrowserDirect,
   getCountryCode,
   getMemory,
   crash,

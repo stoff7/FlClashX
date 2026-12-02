@@ -21,6 +21,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'common/browser_bridge.dart';
+import 'common/browser_direct.dart';
 import 'common/common.dart';
 import 'common/site_route_link.dart';
 import 'common/windows_network_guard.dart';
@@ -147,6 +148,7 @@ class AppController {
 
   final browserBridgeEnabled = ValueNotifier(false);
   late final _browserBridge = DesktopBrowserBridge(_handleBrowserCommand);
+  final _directBrowser = DesktopDirectBrowser();
   bool _browserBridgeChanging = false;
   bool _exiting = false;
 
@@ -171,13 +173,19 @@ class AppController {
         throw StateError('Could not save browser integration setting');
       }
       browserBridgeEnabled.value = enabled;
-      if (!enabled) await _browserBridge.stop();
+      if (!enabled) {
+        await _browserBridge.stop();
+        await _queueDirectBrowserCommand('direct_stop');
+      }
     } finally {
       _browserBridgeChanging = false;
     }
   }
 
-  Future<Map<String, String>> _handleBrowserCommand(String command) async {
+  Future<Map<String, String>> _handleBrowserCommand(
+    String command, {
+    String? origin,
+  }) async {
     if (_exiting || !browserBridgeEnabled.value) {
       return {'error': 'client_unavailable'};
     }
@@ -185,6 +193,10 @@ class AppController {
       return {'state': 'busy'};
     }
     switch (command) {
+      case 'direct_prepare':
+      case 'direct_open':
+      case 'direct_stop':
+        return _queueDirectBrowserCommand(command, origin: origin);
       case 'connect':
         if (_ref.read(currentProfileProvider) == null) {
           return {'error': 'no_profile'};
@@ -198,6 +210,69 @@ class AppController {
         break;
     }
     return {'state': globalState.isStart ? 'connected' : 'disconnected'};
+  }
+
+  Future<Map<String, String>> _queueDirectBrowserCommand(
+    String command, {
+    String? origin,
+  }) {
+    final operation = _statusOp.then((_) async {
+      final service = clashService;
+      if (command == 'direct_stop') {
+        _directBrowser.close();
+        if (service != null && globalState.isStart) {
+          final stopped = await service.invoke<bool>(
+            method: ActionMethod.stopBrowserDirect,
+            timeout: const Duration(seconds: 3),
+          );
+          if (!stopped) return {'error': 'operation_failed'};
+        }
+        return {'state': 'direct_stopped'};
+      }
+      if (_exiting || !browserBridgeEnabled.value) {
+        return {'error': 'client_unavailable'};
+      }
+      if (service == null || !globalState.isStart || service.isRecovering) {
+        return {'error': 'tunnel_required'};
+      }
+      final site = origin == null ? null : Uri.tryParse(origin);
+      if (command == 'direct_open' &&
+          (site == null ||
+              (site.scheme != 'https' && site.scheme != 'http') ||
+              site.host.isEmpty ||
+              site.userInfo.isNotEmpty ||
+              site.hasQuery ||
+              site.hasFragment ||
+              (site.path.isNotEmpty && site.path != '/'))) {
+        return {'error': 'invalid_request'};
+      }
+      final config = await service.invoke<Map>(
+        method: ActionMethod.startBrowserDirect,
+        timeout: const Duration(seconds: 3),
+      );
+      final address = config['address'];
+      final username = config['username'];
+      final password = config['password'];
+      if (address is! String ||
+          !RegExp(r'^127\.0\.0\.1:[0-9]{1,5}$').hasMatch(address) ||
+          username is! String ||
+          password is! String) {
+        return {'error': 'operation_failed'};
+      }
+      if (command == 'direct_open' && site != null) {
+        try {
+          await _directBrowser.open(site, address);
+        } on StateError catch (error) {
+          if (error.message == 'vivaldi_missing') {
+            return {'error': 'vivaldi_missing'};
+          }
+          rethrow;
+        }
+      }
+      return {'state': 'direct_ready', 'username': username, 'password': password};
+    });
+    _statusOp = operation.then<void>((_) {}).catchError((_) {});
+    return operation;
   }
 
   final windowsGuardEnabled = ValueNotifier(false);
@@ -269,6 +344,7 @@ class AppController {
   bool _desktopCoreUnavailable = false;
 
   Future<void> _restoreDesktopCore() async {
+    _directBrowser.close();
     await clashService?.reStart();
     await clashService?.waitForConnection();
     await _initCore(silentApply: true);
@@ -349,6 +425,7 @@ class AppController {
             await _refreshGuardedTunnel(statusEpoch);
           } catch (error) {
             commonPrint.log('Protected network recovery failed: $error');
+            _directBrowser.close();
             await globalState.handleStop();
             stopRunTimeTimer();
             _ref.read(runTimeProvider.notifier).value = null;
@@ -486,6 +563,7 @@ class AppController {
       applyProfileDebounce();
     } else {
       stopRunTimeTimer();
+      _directBrowser.close();
       await globalState.handleStop();
       clashCore.resetTraffic();
       _ref.read(trafficsProvider.notifier).clear();
@@ -1326,6 +1404,7 @@ class AppController {
 
   Future<void> handleExit() async {
     _exiting = true;
+    _directBrowser.close();
     try {
       await _browserBridge.stop();
     } catch (error) {
@@ -1367,6 +1446,7 @@ class AppController {
 
   Future<void> handleRestart() async {
     _exiting = true;
+    _directBrowser.close();
     try {
       await _browserBridge.stop();
     } catch (error) {

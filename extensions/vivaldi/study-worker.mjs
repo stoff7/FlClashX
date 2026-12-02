@@ -1,6 +1,6 @@
 import {
   destinationRule, isStudyRule, maxDestinations, observedHost, ruleIdBase, webOrigin,
-  studyPermissions,
+  presetForOrigin, presetHosts, studyPermissions,
 } from './study-policy.mjs';
 
 const studyKey = 'siteStudy';
@@ -100,15 +100,30 @@ chrome.permissions.onRemoved.addListener(() => {
   finishInBackground(() => study != null);
 });
 
-async function view(tabId) {
-  if (study?.tabId !== tabId) return { study: null };
-  if (webOrigin((await chrome.tabs.get(tabId)).url) !== study.origin) {
+function presetKey(origin) {
+  return `siteStudyPreset:${origin}`;
+}
+
+async function loadPreset(origin) {
+  if (!presetForOrigin(origin)) return [];
+  const key = presetKey(origin);
+  return presetHosts((await chrome.storage.local.get(key))[key]);
+}
+
+async function view(tabId, origin) {
+  const preset = {
+    name: presetForOrigin(origin)?.name,
+    count: (await loadPreset(origin)).length,
+  };
+  if (study?.tabId !== tabId) return { study: null, preset };
+  if (origin !== study.origin) {
     await finish();
-    return { study: null };
+    return { study: null, preset };
   }
   const rules = await chrome.declarativeNetRequest.getSessionRules();
   const blocked = new Set(rules.filter(isStudyRule).map(rule => rule.id));
   return {
+    preset,
     study: {
       origin: study.origin,
       expiresAt: study.expiresAt,
@@ -124,22 +139,52 @@ async function command(message) {
   if (study != null && Date.now() >= study.expiresAt) await finish();
   const { action, tabId } = message;
   if (!Number.isInteger(tabId) || tabId < 0) throw new Error('Вкладка недоступна.');
+  const origin = webOrigin((await chrome.tabs.get(tabId)).url);
+  if (origin == null || origin !== message.origin) {
+    throw new Error('Текущий сайт изменился.');
+  }
 
-  if (action === 'start') {
+  if (['start', 'applyPreset', 'tryPreset'].includes(action)) {
     if (!await chrome.permissions.contains(studyPermissions) || !listenForRequests()) {
       throw new Error('Для наблюдения нужно разрешение на чтение запросов.');
     }
-    const tab = await chrome.tabs.get(tabId);
-    const origin = webOrigin(tab.url);
-    if (origin == null || origin !== message.origin) {
-      throw new Error('Текущий сайт изменился.');
-    }
+    const blockedHosts = action === 'tryPreset'
+      ? presetForOrigin(origin)?.candidates ?? []
+      : action === 'applyPreset' ? await loadPreset(origin) : [];
+    if (action !== 'start' && !blockedHosts.length) throw new Error('Список пока пуст.');
     await finish();
-    study = { tabId, origin, expiresAt: Date.now() + studyDuration, destinations: [] };
+    study = {
+      tabId, origin, expiresAt: Date.now() + studyDuration,
+      destinations: blockedHosts.map(host => ({
+        host,
+        type: action === 'tryPreset' ? 'адрес счётчика' : 'из сохранённого списка',
+      })),
+    };
     await chrome.alarms.create(expiryAlarm, { when: study.expiresAt });
     await persist();
+    if (blockedHosts.length) {
+      try {
+        await chrome.declarativeNetRequest.updateSessionRules({
+          addRules: blockedHosts.map((host, index) =>
+            destinationRule(study, host, ruleIdBase + index)),
+        });
+      } catch (error) {
+        await finish();
+        throw error;
+      }
+    }
   } else if (action === 'stop' && study?.tabId === tabId) {
     await finish();
+  } else if (action === 'clearPreset') {
+    if (presetForOrigin(origin)) await chrome.storage.local.remove(presetKey(origin));
+  } else if (action === 'savePreset') {
+    if (!presetForOrigin(origin) || study?.tabId !== tabId || study.origin !== origin) {
+      throw new Error('Сначала начните наблюдение для этой вкладки.');
+    }
+    const snapshot = await view(tabId, origin);
+    const hosts = snapshot.study.destinations.filter(entry => entry.blocked).map(entry => entry.host);
+    if (!hosts.length) throw new Error('Выберите адреса, которые хотите сохранить.');
+    await chrome.storage.local.set({ [presetKey(origin)]: hosts });
   } else if (action === 'block' || action === 'unblock') {
     if (study?.tabId !== tabId) throw new Error('Сеанс уже завершён.');
     const index = study.destinations.findIndex(entry => entry.host === message.host);
@@ -154,12 +199,14 @@ async function command(message) {
       addRules: action === 'block' ? [destinationRule(study, message.host, id)] : [],
     });
   }
-  return view(tabId);
+  return view(tabId, origin);
 }
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (sender.id !== chrome.runtime.id || message?.kind !== 'siteStudy') return false;
-  if (!['view', 'start', 'stop', 'block', 'unblock'].includes(message.action)) return false;
+  if (![
+    'view', 'start', 'stop', 'block', 'unblock', 'savePreset', 'applyPreset', 'clearPreset', 'tryPreset',
+  ].includes(message.action)) return false;
   void enqueue(() => command(message)).then(respond, error => {
     respond({ error: error.message || 'Ошибка фильтра.' });
   });
