@@ -1,4 +1,7 @@
 {
+  "windowsPersistentGuard": "サービス停止後もキルスイッチを維持",
+  "windowsPersistentGuardDesc": "接続後に Windows サービスが停止しても保護を維持します。通常の通信に戻すには FlClashX で切断してください。",
+  "windowsPersistentGuardRecovery": "Windows サービスを起動するか、管理者として FlClashHelperService.exe --recover-network を実行してください。",
   "vivaldiBridgeDesc": "FlClashX 拡張機能に接続状態の確認と接続・切断を許可します。",
   "windowsNetworkGuard": "キルスイッチ（実験的機能）",
   "windowsNetworkGuardDesc": "TUN と Windows サービスが必要です。接続に失敗した場合は、この機能をオフにするとフィルターが解除されます。",

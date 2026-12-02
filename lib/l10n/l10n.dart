@@ -145,6 +145,21 @@ class AppLocalizations {
         name: 'windowsNetworkGuardDesc',
       );
 
+  String get windowsPersistentGuard => Intl.message(
+        'Keep kill switch active after a service failure',
+        name: 'windowsPersistentGuard',
+      );
+
+  String get windowsPersistentGuardDesc => Intl.message(
+        'Once you connect, protection stays active if the Windows service stops. Disconnect in FlClashX to restore normal access.',
+        name: 'windowsPersistentGuardDesc',
+      );
+
+  String get windowsPersistentGuardRecovery => Intl.message(
+        'Start the Windows helper service or run FlClashHelperService.exe --recover-network as administrator.',
+        name: 'windowsPersistentGuardRecovery',
+      );
+
   String get hwidDeviceLimitReached => Intl.message(
         'Device limit reached',
         name: 'hwidDeviceLimitReached',

@@ -164,6 +164,38 @@ class WindowsNetworkGuardItem extends ConsumerWidget {
   }
 }
 
+class WindowsPersistentGuardItem extends ConsumerWidget {
+  const WindowsPersistentGuardItem({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final running = ref.watch(runTimeProvider) != null;
+    final controller = globalState.appController;
+    return ValueListenableBuilder<bool>(
+      valueListenable: controller.windowsGuardEnabled,
+      builder: (context, guardEnabled, _) {
+        if (!guardEnabled) return const SizedBox.shrink();
+        return ValueListenableBuilder<bool>(
+          valueListenable: controller.windowsGuardPersistent,
+          builder: (context, persistent, _) => ListItem.switchItem(
+            title: Text(appLocalizations.windowsPersistentGuard),
+            subtitle: Text(appLocalizations.windowsPersistentGuardDesc),
+            delegate: SwitchDelegate(
+              value: persistent,
+              onChanged: running
+                  ? null
+                  : (value) => globalState.safeRun(
+                        () => controller.setWindowsGuardPersistent(value),
+                        silence: false,
+                      ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
 class AllowBypassItem extends ConsumerWidget {
   const AllowBypassItem({super.key});
 
@@ -489,6 +521,7 @@ final networkItems = [
       const OverrideNetworkSettingsItemNetwork(),
       if (system.isDesktop) const TUNItem(),
       if (Platform.isWindows) const WindowsNetworkGuardItem(),
+      if (Platform.isWindows) const WindowsPersistentGuardItem(),
       if (Platform.isMacOS || Platform.isWindows) const VivaldiBridgeItem(),
       if (Platform.isMacOS) const AutoSetSystemDnsItem(),
       const TunStackItem(),

@@ -2,6 +2,18 @@ import 'package:flclashx/common/windows_network_guard.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('uses the persistent command only when requested', () async {
+    final calls = <String>[];
+    final guard = WindowsNetworkGuard(call: (request) async {
+      calls.add(request['command'] as String);
+      return '';
+    });
+    await guard.arm();
+    await guard.arm(persistent: true);
+    await guard.release();
+    expect(calls, ['guard_arm', 'guard_arm_persistent', 'guard_release']);
+  });
+
   test('returns connected only after attaching the TUN exception', () async {
     final calls = <String>[];
     final guard = WindowsNetworkGuard(call: (request) async {

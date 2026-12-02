@@ -5,7 +5,9 @@ use std::sync::Mutex;
 
 use anyhow::{bail, Context, Result};
 use windows_sys::core::GUID;
-use windows_sys::Win32::Foundation::{FWP_E_FILTER_NOT_FOUND, FWP_E_SUBLAYER_NOT_FOUND, HANDLE};
+use windows_sys::Win32::Foundation::{
+    FWP_E_ALREADY_EXISTS, FWP_E_FILTER_NOT_FOUND, FWP_E_SUBLAYER_NOT_FOUND, HANDLE,
+};
 use windows_sys::Win32::NetworkManagement::IpHelper::{
     ConvertInterfaceAliasToLuid, GetIfEntry2, IF_TYPE_PROP_VIRTUAL, MIB_IF_ROW2,
 };
@@ -32,11 +34,12 @@ const LAYERS: [GUID; 2] = [
 
 static GUARD: Mutex<Option<Guard>> = Mutex::new(None);
 
-// A dynamic session lives in the helper, independently of FlClashCore.
-// Windows removes its filters if the session or helper ends.
+// The service owns the dynamic filters. The persistent base policy uses a
+// separate engine session and never stores the current adapter LUID.
 struct Guard {
     engine: HANDLE,
     filters: Vec<u64>,
+    persistent: bool,
 }
 
 impl Drop for Guard {
@@ -77,16 +80,41 @@ fn check(operation: &str, code: u32) -> Result<()> {
     Ok(())
 }
 
-pub fn arm() -> Result<()> {
+pub fn arm(persistent: bool) -> Result<()> {
     let mut slot = GUARD
         .lock()
         .map_err(|_| anyhow::anyhow!("Guard state unavailable"))?;
     if let Some(guard) = slot.as_mut() {
+        anyhow::ensure!(
+            guard.persistent == persistent,
+            "Release the active network guard before changing its mode"
+        );
+        if persistent {
+            guard.replace_filters(None, false)?;
+            return activate_persistent();
+        }
         return guard.replace_filters(None, false);
     }
 
     let mut guard = Guard::open(FWPM_SESSION_FLAG_DYNAMIC)?;
-    guard.replace_filters(None, true)?;
+    guard.persistent = persistent;
+    if persistent {
+        activate_persistent()?;
+    } else {
+        let mut sublayer = null_mut();
+        let code = unsafe {
+            FwpmSubLayerGetByKey0(guard.engine, &PERSISTENT_SUBLAYER, &mut sublayer)
+        };
+        if code == 0 {
+            let mut allocation = sublayer.cast::<c_void>();
+            unsafe { FwpmFreeMemory0(&mut allocation) };
+            bail!("Release the persistent network guard before changing its mode");
+        }
+        if code != FWP_E_SUBLAYER_NOT_FOUND as u32 {
+            check("FwpmSubLayerGetByKey0", code)?;
+        }
+        guard.replace_filters(None, true)?;
+    }
     *slot = Some(guard);
     Ok(())
 }
@@ -121,21 +149,32 @@ pub fn release() -> Result<()> {
         guard.engine = 0;
         *slot = None;
     }
-    Ok(())
+    recover_persistent()
 }
 
 pub fn recover_persistent() -> Result<()> {
     let guard = Guard::open(0)?;
     guard.transaction(|| {
-        for key in &PERSISTENT_FILTER_KEYS {
-            let code = unsafe { FwpmFilterDeleteByKey0(guard.engine, key) };
-            if code != FWP_E_FILTER_NOT_FOUND as u32 {
-                check("FwpmFilterDeleteByKey0", code)?;
-            }
-        }
+        guard.delete_persistent_filters()?;
         let code = unsafe { FwpmSubLayerDeleteByKey0(guard.engine, &PERSISTENT_SUBLAYER) };
         if code != FWP_E_SUBLAYER_NOT_FOUND as u32 {
             check("FwpmSubLayerDeleteByKey0", code)?;
+        }
+        Ok(())
+    })
+}
+
+fn activate_persistent() -> Result<()> {
+    let app_id = AppId::bundled_core()?;
+    let mut guard = Guard::open(0)?;
+    guard.persistent = true;
+    guard.transaction(|| {
+        guard.create_sublayer()?;
+        guard.delete_persistent_filters()?;
+        for (index, layer) in LAYERS.into_iter().enumerate() {
+            let offset = index * 3;
+            let keys = PERSISTENT_FILTER_KEYS[offset..offset + 3].try_into()?;
+            guard.add_base_filters(layer, &app_id, Some(keys))?;
         }
         Ok(())
     })
@@ -153,7 +192,42 @@ impl Guard {
         Ok(Self {
             engine,
             filters: Vec::new(),
+            persistent: false,
         })
+    }
+
+    fn sublayer(&self) -> GUID {
+        if self.persistent {
+            PERSISTENT_SUBLAYER
+        } else {
+            SUBLAYER
+        }
+    }
+
+    fn create_sublayer(&self) -> Result<()> {
+        let mut name: Vec<u16> = "FlClashX network guard".encode_utf16().chain([0]).collect();
+        let mut sublayer: FWPM_SUBLAYER0 = unsafe { std::mem::zeroed() };
+        sublayer.subLayerKey = self.sublayer();
+        sublayer.displayData.name = name.as_mut_ptr();
+        sublayer.weight = u16::MAX;
+        if self.persistent {
+            sublayer.flags = FWPM_SUBLAYER_FLAG_PERSISTENT;
+        }
+        let code = unsafe { FwpmSubLayerAdd0(self.engine, &sublayer, null_mut()) };
+        if self.persistent && code == FWP_E_ALREADY_EXISTS as u32 {
+            return Ok(());
+        }
+        check("FwpmSubLayerAdd0", code)
+    }
+
+    fn delete_persistent_filters(&self) -> Result<()> {
+        for key in &PERSISTENT_FILTER_KEYS {
+            let code = unsafe { FwpmFilterDeleteByKey0(self.engine, key) };
+            if code != FWP_E_FILTER_NOT_FOUND as u32 {
+                check("FwpmFilterDeleteByKey0", code)?;
+            }
+        }
+        Ok(())
     }
 
     fn transaction<T>(&self, apply: impl FnOnce() -> Result<T>) -> Result<T> {
@@ -174,18 +248,14 @@ impl Guard {
     }
 
     fn replace_filters(&mut self, tunnel: Option<u64>, create_sublayer: bool) -> Result<()> {
-        let app_id = AppId::bundled_core()?;
+        let app_id = if self.persistent {
+            None
+        } else {
+            Some(AppId::bundled_core()?)
+        };
         self.filters = self.transaction(|| {
             if create_sublayer {
-                let mut name: Vec<u16> = "FlClashX network guard".encode_utf16().chain([0]).collect();
-                let mut sublayer: FWPM_SUBLAYER0 = unsafe { std::mem::zeroed() };
-                sublayer.subLayerKey = SUBLAYER;
-                sublayer.displayData.name = name.as_mut_ptr();
-                sublayer.weight = u16::MAX;
-                check(
-                    "FwpmSubLayerAdd0",
-                    unsafe { FwpmSubLayerAdd0(self.engine, &sublayer, null_mut()) },
-                )?;
+                self.create_sublayer()?;
             }
             for &id in &self.filters {
                 check(
@@ -195,29 +265,9 @@ impl Guard {
             }
             let mut ids = Vec::new();
             for layer in LAYERS {
-                ids.push(self.add_filter(layer, FWP_ACTION_BLOCK, 1, None)?);
-                let loopback = FWPM_FILTER_CONDITION0 {
-                    fieldKey: FWPM_CONDITION_FLAGS,
-                    matchType: FWP_MATCH_FLAGS_ALL_SET,
-                    conditionValue: FWP_CONDITION_VALUE0 {
-                        r#type: FWP_UINT32,
-                        Anonymous: FWP_CONDITION_VALUE0_0 {
-                            uint32: FWP_CONDITION_FLAG_IS_LOOPBACK,
-                        },
-                    },
-                };
-                ids.push(self.add_filter(layer, FWP_ACTION_PERMIT, 2, Some(loopback))?);
-
-                let core = FWPM_FILTER_CONDITION0 {
-                    fieldKey: FWPM_CONDITION_ALE_APP_ID,
-                    matchType: FWP_MATCH_EQUAL,
-                    conditionValue: FWP_CONDITION_VALUE0 {
-                        r#type: FWP_BYTE_BLOB_TYPE,
-                        Anonymous: FWP_CONDITION_VALUE0_0 { byteBlob: app_id.0 },
-                    },
-                };
-                ids.push(self.add_filter(layer, FWP_ACTION_PERMIT, 2, Some(core))?);
-
+                if let Some(app_id) = &app_id {
+                    ids.extend(self.add_base_filters(layer, app_id, None)?);
+                }
                 if let Some(mut luid) = tunnel {
                     let adapter = FWPM_FILTER_CONDITION0 {
                         fieldKey: FWPM_CONDITION_IP_LOCAL_INTERFACE,
@@ -227,12 +277,44 @@ impl Guard {
                             Anonymous: FWP_CONDITION_VALUE0_0 { uint64: &mut luid },
                         },
                     };
-                    ids.push(self.add_filter(layer, FWP_ACTION_PERMIT, 2, Some(adapter))?);
+                    ids.push(self.add_filter(layer, FWP_ACTION_PERMIT, 2, Some(adapter), None)?);
                 }
             }
             Ok(ids)
         })?;
         Ok(())
+    }
+
+    fn add_base_filters(
+        &self,
+        layer: GUID,
+        app_id: &AppId,
+        keys: Option<[GUID; 3]>,
+    ) -> Result<[u64; 3]> {
+        let [block_key, loopback_key, core_key] = keys.map_or([None; 3], |keys| keys.map(Some));
+        let loopback = FWPM_FILTER_CONDITION0 {
+            fieldKey: FWPM_CONDITION_FLAGS,
+            matchType: FWP_MATCH_FLAGS_ALL_SET,
+            conditionValue: FWP_CONDITION_VALUE0 {
+                r#type: FWP_UINT32,
+                Anonymous: FWP_CONDITION_VALUE0_0 {
+                    uint32: FWP_CONDITION_FLAG_IS_LOOPBACK,
+                },
+            },
+        };
+        let core = FWPM_FILTER_CONDITION0 {
+            fieldKey: FWPM_CONDITION_ALE_APP_ID,
+            matchType: FWP_MATCH_EQUAL,
+            conditionValue: FWP_CONDITION_VALUE0 {
+                r#type: FWP_BYTE_BLOB_TYPE,
+                Anonymous: FWP_CONDITION_VALUE0_0 { byteBlob: app_id.0 },
+            },
+        };
+        Ok([
+            self.add_filter(layer, FWP_ACTION_BLOCK, 1, None, block_key)?,
+            self.add_filter(layer, FWP_ACTION_PERMIT, 2, Some(loopback), loopback_key)?,
+            self.add_filter(layer, FWP_ACTION_PERMIT, 2, Some(core), core_key)?,
+        ])
     }
 
     fn add_filter(
@@ -241,16 +323,21 @@ impl Guard {
         action: FWP_ACTION_TYPE,
         weight: u8,
         mut condition: Option<FWPM_FILTER_CONDITION0>,
+        key: Option<GUID>,
     ) -> Result<u64> {
         let mut filter: FWPM_FILTER0 = unsafe { std::mem::zeroed() };
         let mut name: Vec<u16> = "FlClashX egress guard".encode_utf16().chain([0]).collect();
         filter.displayData.name = name.as_mut_ptr();
         filter.layerKey = layer;
-        filter.subLayerKey = SUBLAYER;
+        filter.subLayerKey = self.sublayer();
         filter.action.r#type = action;
         // Permit exceptions are soft. Filters from other sublayers can still block.
         if action == FWP_ACTION_BLOCK {
             filter.flags = FWPM_FILTER_FLAG_CLEAR_ACTION_RIGHT;
+        }
+        if let Some(key) = key {
+            filter.filterKey = key;
+            filter.flags |= FWPM_FILTER_FLAG_PERSISTENT;
         }
         filter.weight = FWP_VALUE0 {
             r#type: FWP_UINT8,

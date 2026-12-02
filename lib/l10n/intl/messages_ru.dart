@@ -44,6 +44,9 @@ class MessageLookup extends MessageLookupByLibrary {
   final messages = _notInlinedMessages(_notInlinedMessages);
   static Map<String, Function> _notInlinedMessages(_) => <String, Function>{
     "vivaldiBridgeDesc": MessageLookupByLibrary.simpleMessage("Разрешить расширению FlClashX читать состояние и управлять подключением."),
+    "windowsPersistentGuard": MessageLookupByLibrary.simpleMessage("Сохранять kill switch при остановке службы"),
+    "windowsPersistentGuardDesc": MessageLookupByLibrary.simpleMessage("После подключения блокировка сохранится при остановке службы Windows. Чтобы снять её, отключите туннель в FlClashX."),
+    "windowsPersistentGuardRecovery": MessageLookupByLibrary.simpleMessage("Запустите службу FlClashX или выполните FlClashHelperService.exe --recover-network от имени администратора."),
     "windowsNetworkGuard": MessageLookupByLibrary.simpleMessage("Kill switch (экспериментальный)"),
     "windowsNetworkGuardDesc": MessageLookupByLibrary.simpleMessage("Требуются TUN и служба Windows. Если подключение не удалось, выключите этот режим, чтобы снять фильтры."),
     "hwidDeviceLimitReached": MessageLookupByLibrary.simpleMessage("Достигнут лимит устройств"),

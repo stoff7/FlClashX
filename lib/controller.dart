@@ -201,6 +201,7 @@ class AppController {
   }
 
   final windowsGuardEnabled = ValueNotifier(false);
+  final windowsGuardPersistent = ValueNotifier(false);
   final _windowsGuard = const WindowsNetworkGuard();
 
   Future<void> setWindowsGuardEnabled(bool enabled) {
@@ -218,8 +219,32 @@ class AppController {
   }
 
   Future<void> _releaseWindowsGuard() async {
-    if (await windowsHelperDefinitelyStopped()) return;
+    if (await windowsHelperDefinitelyStopped()) {
+      if (windowsGuardPersistent.value) {
+        throw StateError(appLocalizations.windowsPersistentGuardRecovery);
+      }
+      return;
+    }
     await _windowsGuard.release();
+  }
+
+  Future<void> setWindowsGuardPersistent(bool enabled) {
+    final op = _statusOp.then((_) async {
+      if (!Platform.isWindows ||
+          globalState.isStart ||
+          !windowsGuardEnabled.value ||
+          windowsGuardPersistent.value == enabled) {
+        return;
+      }
+      await _releaseWindowsGuard();
+      final prefs = await SharedPreferences.getInstance();
+      if (!await prefs.setBool(windowsGuardPersistentPreferenceKey, enabled)) {
+        throw StateError('Could not save Windows network guard setting');
+      }
+      windowsGuardPersistent.value = enabled;
+    });
+    _statusOp = op.catchError((_) {});
+    return op;
   }
 
   Future<void> _armWindowsGuard() async {
@@ -229,7 +254,7 @@ class AppController {
         !await request.pingHelper()) {
       throw StateError('Windows network guard requires a profile, TUN and the current helper');
     }
-    await _windowsGuard.arm();
+    await _windowsGuard.arm(persistent: windowsGuardPersistent.value);
   }
 
   Future<bool> _startListenersWithGuard() => windowsGuardEnabled.value
@@ -1591,6 +1616,8 @@ class AppController {
     if (Platform.isWindows) {
       final prefs = await SharedPreferences.getInstance();
       windowsGuardEnabled.value = prefs.getBool(windowsGuardPreferenceKey) ?? false;
+      windowsGuardPersistent.value =
+          prefs.getBool(windowsGuardPersistentPreferenceKey) ?? false;
     }
     updateTray(true);
     // Desktop only (clashService is null on Android): on an unexpected core-process

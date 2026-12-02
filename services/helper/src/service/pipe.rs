@@ -20,7 +20,7 @@ use windows_sys::Win32::System::Threading::{
     OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION,
 };
 
-const PIPE_NAME: &str = r"\\.\pipe\FlClashX.Helper.v3";
+const PIPE_NAME: &str = r"\\.\pipe\FlClashX.Helper.v4";
 const MAX_REQUEST: u32 = 4096;
 
 // SYSTEM owns the pipe. Interactive users may read and write data, but cannot
@@ -166,7 +166,7 @@ mod tests {
                 let size = client.read_u32_le().await?;
                 let mut response = vec![0; size as usize];
                 client.read_exact(&mut response).await?;
-                assert!(response.starts_with(b"3:"));
+                assert!(response.starts_with(b"4:"));
                 client.write_u8(1).await
             };
             let server_exchange = async {

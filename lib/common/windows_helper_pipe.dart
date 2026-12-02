@@ -9,7 +9,7 @@ import 'package:win32/win32.dart';
 
 import 'constant.dart';
 
-const _pipeName = r'\\.\pipe\FlClashX.Helper.v3';
+const _pipeName = r'\\.\pipe\FlClashX.Helper.v4';
 const _maxMessage = 4096;
 
 Future<String?> callWindowsHelper(Map<String, Object> message) async {

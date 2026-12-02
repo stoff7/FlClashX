@@ -181,7 +181,7 @@ class Request {
   Future<bool> pingHelper() async {
     final hash = await coreUpdater.calcCoreSha256();
     if (hash == null) return false;
-    return await callWindowsHelper({'command': 'ping'}) == '3:$hash';
+    return await callWindowsHelper({'command': 'ping'}) == '4:$hash';
   }
 
   Future<bool> startCoreByHelper(int port) async {

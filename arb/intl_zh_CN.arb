@@ -1,4 +1,7 @@
 {
+  "windowsPersistentGuard": "服务停止后继续启用断网保护",
+  "windowsPersistentGuardDesc": "连接后，即使 Windows 服务停止，保护也会继续生效。在 FlClashX 中断开连接即可恢复正常访问。",
+  "windowsPersistentGuardRecovery": "请启动 FlClashX 服务，或以管理员身份运行 FlClashHelperService.exe --recover-network。",
   "vivaldiBridgeDesc": "允许 FlClashX 扩展查看连接状态以及连接或断开。",
   "windowsNetworkGuard": "断网保护（实验性功能）",
   "windowsNetworkGuardDesc": "需要 TUN 和 Windows 服务。连接失败时，可关闭此功能以移除过滤规则。",

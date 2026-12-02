@@ -40,6 +40,11 @@ Windows helper service.
 
 ## Local network recovery
 
+When using the experimental Windows kill switch, you can also opt to keep
+its block after a service failure. It arms when you connect and releases on
+manual disconnect. Windows reloads the persistent filters when Base Filtering
+Engine starts. Coverage during early boot is pending.
+
 Close FlClashX. Run the following in an elevated PowerShell from the installed
 helper's directory. The command can run while the helper service is stopped.
 

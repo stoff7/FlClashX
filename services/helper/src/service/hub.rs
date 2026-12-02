@@ -32,7 +32,7 @@ fn sha256_file(path: &Path) -> Result<String, Error> {
 }
 
 const BUNDLED_CORE_HASH: &str = env!("TOKEN");
-const PROTOCOL_VERSION: &str = "3";
+const PROTOCOL_VERSION: &str = "4";
 
 fn ping() -> String {
     format!("{PROTOCOL_VERSION}:{BUNDLED_CORE_HASH}")
@@ -95,6 +95,8 @@ enum Request {
     #[cfg(windows)]
     GuardArm,
     #[cfg(windows)]
+    GuardArmPersistent,
+    #[cfg(windows)]
     GuardAttach,
     #[cfg(windows)]
     GuardRelease,
@@ -109,7 +111,9 @@ pub fn dispatch(message: &[u8]) -> String {
             String::new()
         }
         #[cfg(windows)]
-        Ok(Request::GuardArm) => guard_reply(super::guard::arm()),
+        Ok(Request::GuardArm) => guard_reply(super::guard::arm(false)),
+        #[cfg(windows)]
+        Ok(Request::GuardArmPersistent) => guard_reply(super::guard::arm(true)),
         #[cfg(windows)]
         Ok(Request::GuardAttach) => guard_reply(super::guard::attach_tunnel()),
         #[cfg(windows)]
@@ -140,7 +144,7 @@ mod tests {
 
     #[test]
     fn reports_pipe_protocol_version() {
-        assert!(dispatch(br#"{"command":"ping"}"#).starts_with("3:"));
+        assert!(dispatch(br#"{"command":"ping"}"#).starts_with("4:"));
     }
 
     #[test]

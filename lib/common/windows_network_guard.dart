@@ -2,13 +2,15 @@ import 'windows_helper_pipe.dart';
 
 const windowsGuardTunDevice = 'FlClashX Guard';
 const windowsGuardPreferenceKey = 'windowsNetworkGuard';
+const windowsGuardPersistentPreferenceKey = 'windowsNetworkGuardPersistent';
 
 class WindowsNetworkGuard {
   const WindowsNetworkGuard({this.call = callWindowsHelper});
 
   final Future<String?> Function(Map<String, Object>) call;
 
-  Future<void> arm() => _command('guard_arm');
+  Future<void> arm({bool persistent = false}) =>
+      _command(persistent ? 'guard_arm_persistent' : 'guard_arm');
 
   Future<void> attach() => _command('guard_attach');
 
