@@ -92,6 +92,12 @@ enum Request {
     Ping,
     Start(StartParams),
     Stop,
+    #[cfg(windows)]
+    GuardArm,
+    #[cfg(windows)]
+    GuardAttach,
+    #[cfg(windows)]
+    GuardRelease,
 }
 
 pub fn dispatch(message: &[u8]) -> String {
@@ -102,8 +108,19 @@ pub fn dispatch(message: &[u8]) -> String {
             stop_core();
             String::new()
         }
+        #[cfg(windows)]
+        Ok(Request::GuardArm) => guard_reply(super::guard::arm()),
+        #[cfg(windows)]
+        Ok(Request::GuardAttach) => guard_reply(super::guard::attach_tunnel()),
+        #[cfg(windows)]
+        Ok(Request::GuardRelease) => guard_reply(super::guard::release()),
         Err(_) => "Invalid helper request".to_string(),
     }
+}
+
+#[cfg(windows)]
+fn guard_reply(result: anyhow::Result<()>) -> String {
+    result.err().map(|error| error.to_string()).unwrap_or_default()
 }
 
 #[cfg(test)]

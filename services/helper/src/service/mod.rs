@@ -4,3 +4,5 @@ pub mod hub;
 mod pipe;
 #[cfg(all(feature = "windows-service", windows))]
 pub mod windows;
+#[cfg(all(feature = "windows-service", windows))]
+mod guard;
