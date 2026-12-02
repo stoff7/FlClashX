@@ -142,10 +142,71 @@ class AppController {
     return op;
   }
 
+  bool _desktopCoreUnavailable = false;
+
+  Future<void> _restoreDesktopCore() async {
+    await clashService?.reStart();
+    await clashService?.waitForConnection();
+    await _initCore(silentApply: true);
+    _desktopCoreUnavailable = false;
+  }
+
+  Future<void> _recoverDesktopCore() {
+    final op = _statusOp.then((_) async {
+      final epoch = _statusEpoch;
+      final wasConnected = globalState.isStart;
+      final startTime = globalState.startTime;
+      await _restoreDesktopCore();
+      if (epoch == _statusEpoch && wasConnected) {
+        final started = await globalState.handleStart([updateTraffic]);
+        if (!started) {
+          // Keep the start intent for the next retry. A queued Disconnect
+          // clears it before that retry enters the serialized status queue.
+          globalState.startTime = startTime;
+          throw StateError('Core listener did not restart');
+        }
+        addCheckIpNumDebounce();
+      }
+    });
+    _statusOp = op.catchError((_) {});
+    return op;
+  }
+
+  Future<void> _markDesktopCoreUnavailable() {
+    final epoch = _statusEpoch;
+    final op = _statusOp.then((_) async {
+      if (epoch != _statusEpoch) return;
+      _desktopCoreUnavailable = true;
+      try {
+        await clashService?.shutdown();
+      } catch (error) {
+        commonPrint.log('Unable to stop failed core: $error');
+      }
+      globalState.startTime = null;
+      stopRunTimeTimer();
+      globalState.stopUpdateTasks();
+      _ref.read(runTimeProvider.notifier).value = null;
+      _ref.read(trafficsProvider.notifier).clear();
+      _ref.read(totalTrafficProvider.notifier).value = Traffic();
+      await StatusBarManager.updateIcon(isConnected: false);
+    });
+    _statusOp = op.catchError((_) {});
+    return op;
+  }
+
   Future<void> _updateStatus(bool isStart) async {
     await StatusBarManager.updateIcon(isConnected: isStart);
 
     if (isStart) {
+      if (_desktopCoreUnavailable) {
+        try {
+          await _restoreDesktopCore();
+        } catch (error) {
+          await StatusBarManager.updateIcon(isConnected: false);
+          commonPrint.log('Manual core restart failed: $error');
+          return;
+        }
+      }
       // Drop the previous exit-IP immediately so the panel shows "determining" right
       // away instead of flashing the old IP until the debounced check runs.
       detectionState.markChecking();
@@ -1239,13 +1300,17 @@ class AppController {
     await handleExit();
   }
 
-  Future<void> _initCore() async {
+  Future<void> _initCore({bool silentApply = false}) async {
     final isInit = await clashCore.isInit;
     if (!isInit) {
-      await clashCore.init();
-      await clashCore.setState(
-        globalState.getCoreState(),
-      );
+      final initialized = await clashCore.init();
+      if (silentApply && !initialized) {
+        throw StateError('Core initialization failed');
+      }
+      final stateSet = await clashCore.setState(globalState.getCoreState());
+      if (silentApply && !stateSet) {
+        throw StateError('Core state restoration failed');
+      }
     }
     // Re-assert the log subscription on every attach. startLog() lives inside
     // clashCore.init(), which is skipped above when the core is already
@@ -1258,7 +1323,7 @@ class AppController {
     } else {
       clashCore.stopLog();
     }
-    await applyProfile();
+    await applyProfile(silence: silentApply);
   }
 
   Future<void> _persistColdStartParams() async {
@@ -1290,7 +1355,8 @@ class AppController {
     updateTray(true);
     // Desktop only (clashService is null on Android): on an unexpected core-process
     // death, respawn it AND re-init/re-apply (and re-start the tunnel if it was up).
-    clashService?.onCoreCrash = (_) => restartCore();
+    clashService?.onCoreCrash = (_) => _recoverDesktopCore();
+    clashService?.onRecoveryExhausted = _markDesktopCoreUnavailable;
     try {
       await _initCore();
     } catch (e) {

@@ -35,6 +35,8 @@ class ClashService extends ClashHandlerInterface {
   int _crashCount = 0;
   DateTime? _lastCrashTime;
   bool _recovering = false;
+  int _coreLossGeneration = 0;
+  bool _destroyed = false;
   // Set while an intentional teardown is in flight (shutdown/destroy, e.g. from
   // handleRestart/handleExit). The socket EOF that a deliberate stop produces
   // must NOT be mistaken for a core crash — otherwise the recovery path fires a
@@ -48,6 +50,7 @@ class ClashService extends ClashHandlerInterface {
   /// survives an AIDL rebind), so recovery must respawn AND re-init/re-apply — not
   /// just relaunch a blank core.
   Future<void> Function(String reason)? onCoreCrash;
+  Future<void> Function()? onRecoveryExhausted;
 
   Future<void> _initServer() async {
     runZonedGuarded(() async {
@@ -111,14 +114,15 @@ class ClashService extends ClashHandlerInterface {
 
   @override
   Future<void> reStart() async {
-    if (isStarting == true) {
+    if (_destroyed || isStarting) {
       return;
     }
     isStarting = true;
     try {
-      if (process != null) {
+      if (process != null || socketCompleter.isCompleted) {
         await shutdown();
       }
+      if (_destroyed) return;
       // Reset AFTER shutdown(): shutdown -> _destroySocket flushes/closes the
       // live socket via its `socketCompleter.isCompleted` guard, which a fresh
       // (incomplete) completer would otherwise defeat.
@@ -167,6 +171,7 @@ class ClashService extends ClashHandlerInterface {
 
   @override
   Future<bool> destroy() async {
+    _destroyed = true;
     // No reset: destroy() only runs on paths that end the process
     // (handleRestart/handleExit), so any trailing socket EOF stays suppressed.
     _stopping = true;
@@ -209,47 +214,60 @@ class ClashService extends ClashHandlerInterface {
     });
   }
 
+  Future<void> waitForConnection() async {
+    await socketCompleter.future.timeout(const Duration(seconds: 8));
+  }
+
   void _onCoreLost(String reason) {
-    if (_recovering || isStarting || _stopping) return;
-    _recovering = true;
+    if (_stopping || _destroyed) return;
+    _coreLossGeneration++;
     _flushPendingCompleters();
+    if (_recovering) return;
+    _recovering = true;
     unawaited(_handleCrashRestart(reason));
   }
 
-  /// Backoff-guarded crash recovery mirroring the Android ClashLib path: at most
-  /// [_maxCrashRetries] restarts, the counter resetting after 60s of stability.
+  /// Keep one recovery loop for both process exit and socket EOF. A core that
+  /// dies while being restored counts as a failed attempt.
   Future<void> _handleCrashRestart(String reason) async {
     try {
-      final now = DateTime.now();
-      if (_lastCrashTime != null &&
-          now.difference(_lastCrashTime!).inSeconds > 60) {
+      final lastCrashTime = _lastCrashTime;
+      if (lastCrashTime == null ||
+          DateTime.now().difference(lastCrashTime).inSeconds > 60) {
         _crashCount = 0;
       }
-      _lastCrashTime = now;
-      _crashCount++;
-      if (_crashCount > _maxCrashRetries) {
+      while (!_destroyed && _crashCount < _maxCrashRetries) {
+        _lastCrashTime = DateTime.now();
+        _crashCount++;
+        final delay = Duration(seconds: 1 << (_crashCount - 1));
         commonPrint.log(
-          'core crash loop: $_crashCount crashes, giving up until manual restart',
+          'Recovering core ($_crashCount/$_maxCrashRetries, $reason) in ${delay.inSeconds}s',
         );
-        globalState.showNotifier('Core stopped unexpectedly');
-        return;
+        await Future<void>.delayed(delay);
+        if (_destroyed || _stopping) return;
+        final generation = _coreLossGeneration;
+        try {
+          final callback = onCoreCrash;
+          if (callback == null) {
+            await reStart();
+            await waitForConnection();
+          } else {
+            await callback(reason);
+          }
+          if (_coreLossGeneration == generation) {
+            _lastCrashTime = DateTime.now();
+            return;
+          }
+        } catch (error) {
+          commonPrint.log('Core recovery attempt failed: $error');
+        }
       }
-      final delayMs = 1000 * (1 << (_crashCount - 1)).clamp(1, 16);
-      commonPrint.log(
-        'core crash #$_crashCount/$_maxCrashRetries ($reason), '
-        'retrying in ${delayMs}ms',
-      );
-      await Future.delayed(Duration(milliseconds: delayMs));
-      final cb = onCoreCrash;
-      if (cb != null) {
-        await cb(reason);
-      } else {
-        // Pre-init phase (controller hasn't wired the callback yet): at least
-        // respawn the process; there's no applied config to restore yet.
-        await reStart();
+      if (!_destroyed) {
+        commonPrint.log('Core recovery attempts exhausted');
+        await onRecoveryExhausted?.call();
       }
-    } catch (e) {
-      commonPrint.log('core crash restart error: $e');
+    } catch (error) {
+      commonPrint.log('Core recovery failed: $error');
     } finally {
       _recovering = false;
     }
