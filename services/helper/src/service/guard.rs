@@ -26,6 +26,16 @@ const PERSISTENT_FILTER_KEYS: [GUID; 6] = [
     GUID::from_u128(0xdc11f61c_87c2_4778_b80e_1568c2f02109),
     GUID::from_u128(0xdc11f61c_87c2_4778_b80e_1568c2f0210a),
 ];
+const BOOT_FILTERS: [(GUID, GUID); 2] = [
+    (
+        FWPM_LAYER_OUTBOUND_IPPACKET_V4,
+        GUID::from_u128(0xdc11f61c_87c2_4778_b80e_1568c2f0210b),
+    ),
+    (
+        FWPM_LAYER_OUTBOUND_IPPACKET_V6,
+        GUID::from_u128(0xdc11f61c_87c2_4778_b80e_1568c2f0210c),
+    ),
+];
 const TUN_ALIAS: &str = "FlClashX Guard";
 const LAYERS: [GUID; 2] = [
     FWPM_LAYER_ALE_AUTH_CONNECT_V4,
@@ -40,6 +50,11 @@ struct Guard {
     engine: HANDLE,
     filters: Vec<u64>,
     persistent: bool,
+}
+
+enum StoredFilter {
+    Persistent(GUID),
+    BootTime(GUID),
 }
 
 impl Drop for Guard {
@@ -155,7 +170,7 @@ pub fn release() -> Result<()> {
 pub fn recover_persistent() -> Result<()> {
     let guard = Guard::open(0)?;
     guard.transaction(|| {
-        guard.delete_persistent_filters()?;
+        guard.delete_stored_filters()?;
         let code = unsafe { FwpmSubLayerDeleteByKey0(guard.engine, &PERSISTENT_SUBLAYER) };
         if code != FWP_E_SUBLAYER_NOT_FOUND as u32 {
             check("FwpmSubLayerDeleteByKey0", code)?;
@@ -170,11 +185,22 @@ fn activate_persistent() -> Result<()> {
     guard.persistent = true;
     guard.transaction(|| {
         guard.create_sublayer()?;
-        guard.delete_persistent_filters()?;
+        guard.delete_stored_filters()?;
         for (index, layer) in LAYERS.into_iter().enumerate() {
             let offset = index * 3;
             let keys = PERSISTENT_FILTER_KEYS[offset..offset + 3].try_into()?;
             guard.add_base_filters(layer, &app_id, Some(keys))?;
+        }
+        // Before BFE starts, block outbound IPv4/IPv6 at the packet layers.
+        // The runtime ALE filters take over once BFE starts.
+        for (layer, key) in BOOT_FILTERS {
+            guard.add_filter(
+                layer,
+                FWP_ACTION_BLOCK,
+                1,
+                None,
+                Some(StoredFilter::BootTime(key)),
+            )?;
         }
         Ok(())
     })
@@ -220,8 +246,11 @@ impl Guard {
         check("FwpmSubLayerAdd0", code)
     }
 
-    fn delete_persistent_filters(&self) -> Result<()> {
-        for key in &PERSISTENT_FILTER_KEYS {
+    fn delete_stored_filters(&self) -> Result<()> {
+        let keys = PERSISTENT_FILTER_KEYS
+            .iter()
+            .chain(BOOT_FILTERS.iter().map(|(_, key)| key));
+        for key in keys {
             let code = unsafe { FwpmFilterDeleteByKey0(self.engine, key) };
             if code != FWP_E_FILTER_NOT_FOUND as u32 {
                 check("FwpmFilterDeleteByKey0", code)?;
@@ -291,7 +320,9 @@ impl Guard {
         app_id: &AppId,
         keys: Option<[GUID; 3]>,
     ) -> Result<[u64; 3]> {
-        let [block_key, loopback_key, core_key] = keys.map_or([None; 3], |keys| keys.map(Some));
+        let [block_key, loopback_key, core_key] = keys.map_or([None, None, None], |keys| {
+            keys.map(|key| Some(StoredFilter::Persistent(key)))
+        });
         let loopback = FWPM_FILTER_CONDITION0 {
             fieldKey: FWPM_CONDITION_FLAGS,
             matchType: FWP_MATCH_FLAGS_ALL_SET,
@@ -323,7 +354,7 @@ impl Guard {
         action: FWP_ACTION_TYPE,
         weight: u8,
         mut condition: Option<FWPM_FILTER_CONDITION0>,
-        key: Option<GUID>,
+        stored: Option<StoredFilter>,
     ) -> Result<u64> {
         let mut filter: FWPM_FILTER0 = unsafe { std::mem::zeroed() };
         let mut name: Vec<u16> = "FlClashX egress guard".encode_utf16().chain([0]).collect();
@@ -335,9 +366,16 @@ impl Guard {
         if action == FWP_ACTION_BLOCK {
             filter.flags = FWPM_FILTER_FLAG_CLEAR_ACTION_RIGHT;
         }
-        if let Some(key) = key {
-            filter.filterKey = key;
-            filter.flags |= FWPM_FILTER_FLAG_PERSISTENT;
+        match stored {
+            Some(StoredFilter::Persistent(key)) => {
+                filter.filterKey = key;
+                filter.flags |= FWPM_FILTER_FLAG_PERSISTENT;
+            }
+            Some(StoredFilter::BootTime(key)) => {
+                filter.filterKey = key;
+                filter.flags |= FWPM_FILTER_FLAG_BOOTTIME;
+            }
+            None => {}
         }
         filter.weight = FWP_VALUE0 {
             r#type: FWP_UINT8,

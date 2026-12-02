@@ -42,8 +42,9 @@ Windows helper service.
 
 When using the experimental Windows kill switch, you can also opt to keep
 its block after a service failure. It arms when you connect and releases on
-manual disconnect. Windows reloads the persistent filters when Base Filtering
-Engine starts. Coverage during early boot is pending.
+manual disconnect. The same policy installs IPv4 and IPv6 outbound packet
+blocks for early boot. Windows loads the runtime filters when Base Filtering
+Engine starts.
 
 Close FlClashX. Run the following in an elevated PowerShell from the installed
 helper's directory. The command can run while the helper service is stopped.
@@ -54,7 +55,7 @@ sc.exe stop FlClashHelperService
 ```
 
 Wait for the service to stop before running recovery. The command removes the
-reserved FlClashX persistent Windows Filtering Platform objects. A repeated
+reserved FlClashX persistent and boot-time Windows Filtering Platform objects. A repeated
 run succeeds when the objects are already absent. The uninstaller runs the
 same recovery and stops at this step if it fails.
 
@@ -68,3 +69,15 @@ On a Windows computer, install the EXE, launch the app, import a Happ subscripti
 and check connectivity in both system proxy and TUN modes. These interactive
 checks must be recorded separately; compilation on a runner cannot establish
 that the user's VPN subscription or network works.
+
+For the persistent kill switch, use a Windows test machine with local console
+access. Enable the option and connect in TUN mode. From an elevated PowerShell,
+export the installed boot-time policy with
+`netsh wfp show boottimepolicy file=flclashx-boot.xml`. Confirm that it lists
+both FlClashX outbound packet filters. Observe IPv4, IPv6 and DNS externally
+during a cold start and during a helper service failure. Check connectivity
+after reconnecting the tunnel, including DHCP renewal and IPv6. Then verify
+that a manual disconnect, elevated recovery with the service stopped, and
+uninstall each remove both boot-time filters and restore regular networking.
+Rearm between cases and confirm that another cold start after recovery allows
+ordinary network access.
