@@ -58,6 +58,9 @@ public:
   // Return a RECT representing the bounds of the current client area.
   RECT GetClientArea();
 
+  // Forward a protocol launch to an existing app window.
+  static bool SendAppLinkToInstance(const std::wstring &title);
+
 protected:
   // Processes and route salient window messages for mouse handling,
   // size change and DPI. Delegates handling of these to member overloads that
@@ -76,8 +79,6 @@ protected:
 
 private:
   friend class WindowClassRegistrar;
-
-  bool SendAppLinkToInstance(const std::wstring &title);
 
   // OS callback called by message pump. Handles the WM_NCCREATE message which
   // is passed when the non-client area is being created and enables automatic

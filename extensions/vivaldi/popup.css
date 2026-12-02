@@ -40,3 +40,14 @@ dialog {
   box-sizing: border-box;
   max-width: calc(100% - 24px);
 }
+
+
+fieldset {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+
+fieldset[hidden] {
+  display: none;
+}

@@ -21,6 +21,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'common/common.dart';
+import 'common/site_route_link.dart';
 import 'models/models.dart';
 import 'plugins/vpn.dart';
 import 'views/profiles/override_profile.dart';
@@ -1403,6 +1404,12 @@ class AppController {
         }
         addProfileFormURL(url);
       },
+      onSiteRoute: (request) {
+        unawaited(globalState.safeRun(
+          () => _assignSiteRoute(request),
+          silence: false,
+        ));
+      },
     );
   }
 
@@ -1839,21 +1846,48 @@ class AppController {
         path.contains(RegExp(r'[,\r\n]'))) {
       return;
     }
-    final profileId = _ref.read(currentProfileIdProvider);
-    if (profileId == null) return;
-    final config = await globalState.getProfileConfig(profileId);
+    await _assignRoute('PROCESS-PATH', path);
+  }
+
+  bool _siteRoutePickerOpen = false;
+
+  Future<void> _assignSiteRoute(SiteRouteRequest request) async {
+    if (_siteRoutePickerOpen || (!Platform.isMacOS && !Platform.isWindows)) {
+      return;
+    }
+    _siteRoutePickerOpen = true;
+    try {
+      if (Platform.isMacOS) {
+        await StatusBarManager.showPopover();
+      }
+      final type = request.includeSubdomains ? 'DOMAIN-SUFFIX' : 'DOMAIN';
+      await _assignRoute(type, request.host);
+    } finally {
+      _siteRoutePickerOpen = false;
+    }
+  }
+
+  Future<void> _assignRoute(String type, String value) async {
+    final profile = globalState.config.currentProfile;
+    if (profile == null) throw StateError(appLocalizations.selectProfile);
+    final config = await globalState.getProfileConfig(profile.id);
     final snippet = ClashConfigSnippet.fromJson(config);
     final groups = snippet.proxyGroups
         .map((group) => group.name)
         .where((name) => name.isNotEmpty && !name.contains(RegExp(r'[,\r\n]')))
         .toSet();
-    if (groups.isEmpty || !context.mounted) return;
+    if (!context.mounted) return;
+    if (groups.isEmpty) throw StateError(appLocalizations.proxyGroup);
 
     final group = await globalState.showCommonDialog<String>(
       child: Builder(
         builder: (dialogContext) => SimpleDialog(
           title: Text(appLocalizations.ruleTarget),
           children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+              child: Text('${profile.label ?? profile.id}\n$type,$value'),
+            ),
             for (final name in groups)
               SimpleDialogOption(
                 onPressed: () => Navigator.of(dialogContext).pop(name),
@@ -1867,7 +1901,8 @@ class AppController {
 
     final current = globalState.config.currentProfile;
     if (current == null ||
-        current.id != profileId ||
+        current.id != profile.id ||
+        current.lastUpdateDate != profile.lastUpdateDate ||
         current.isUpdating ||
         globalState.config.scriptProps.currentScript != null) {
       throw StateError(appLocalizations.profileParseErrorDesc);
@@ -1880,17 +1915,17 @@ class AppController {
       throw StateError(appLocalizations.enableOverride);
     }
 
-    final prefix = 'PROCESS-PATH,$path,';
+    final prefix = '$type,$value,';
     final rules = [...overrides.rule.rules];
     final index = rules.indexWhere(
       (rule) => rule.value.toLowerCase().startsWith(prefix.toLowerCase()),
     );
-    final value = '$prefix$group';
+    final ruleValue = '$prefix$group';
     if (index >= 0) {
-      rules[index] = rules[index].copyWith(value: value);
+      rules[index] = rules[index].copyWith(value: ruleValue);
     } else {
       // Existing explicit rules keep priority over a newly added process rule.
-      rules.add(Rule.value(value));
+      rules.add(Rule.value(ruleValue));
     }
     final updated = current.copyWith(
       overrideData: overrides.copyWith(

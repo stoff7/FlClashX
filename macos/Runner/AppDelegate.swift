@@ -52,6 +52,12 @@ class AppDelegate: FlutterAppDelegate {
         
         channel.setMethodCallHandler { [weak self] (call: FlutterMethodCall, result: @escaping FlutterResult) in
             switch call.method {
+            case "showPopover":
+                if let self = self, !self.flutterUIPopover.isShown {
+                    self.statusBarController?.showPopover(self)
+                }
+                NSApp.activate(ignoringOtherApps: true)
+                result(nil)
             case "updateIcon":
                 if let args = call.arguments as? [String: Any],
                    let isConnected = args["isConnected"] as? Bool {

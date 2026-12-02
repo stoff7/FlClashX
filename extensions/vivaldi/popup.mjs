@@ -15,6 +15,25 @@ async function initialize() {
     return;
   }
   site.textContent = url.hostname;
+  const route = document.querySelector('#route');
+  const subdomains = document.querySelector('#subdomains');
+  const openRoute = document.querySelector('#open-route');
+  const labels = url.hostname.split('.');
+  if (labels.length > 1 && /[a-z]/i.test(labels.at(-1)) &&
+      labels.every(part => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(part))) {
+    const updateRouteLink = () => {
+      const query = new URLSearchParams({
+        host: url.hostname,
+        scope: subdomains.checked ? 'suffix' : 'exact',
+      });
+      openRoute.href = `flclashx-site://route?${query}`;
+    };
+    updateRouteLink();
+    subdomains.addEventListener('change', updateRouteLink);
+    route.disabled = false;
+  } else {
+    route.hidden = true;
+  }
   url.username = '';
   url.password = '';
   url.search = '';

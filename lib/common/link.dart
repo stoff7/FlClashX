@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:app_links/app_links.dart';
 
 import 'print.dart';
+import 'site_route_link.dart';
 
 typedef InstallConfigCallBack = void Function(String url);
 
@@ -20,12 +21,19 @@ class LinkManager {
   late AppLinks _appLinks;
   StreamSubscription? subscription;
 
-  Future<void> initAppLinksListen(installConfigCallBack) async {
+  Future<void> initAppLinksListen(
+    InstallConfigCallBack installConfigCallBack, {
+    required void Function(SiteRouteRequest) onSiteRoute,
+  }) async {
     commonPrint.log("initAppLinksListen");
     destroy();
     subscription = _appLinks.uriLinkStream.listen(
       (uri) {
-        commonPrint.log('onAppLink: $uri');
+        if (uri.scheme == 'flclashx-site') {
+          final request = parseSiteRouteLink(uri);
+          if (request != null) onSiteRoute(request);
+          return;
+        }
         if (uri.host == 'install-config') {
           final parameters = uri.queryParameters;
           final url = parameters['url'];
