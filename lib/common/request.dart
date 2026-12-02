@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -9,6 +8,8 @@ import 'package:flclashx/common/common.dart';
 import 'package:flclashx/models/models.dart';
 import 'package:flclashx/state.dart';
 import 'package:flutter/cupertino.dart';
+
+import 'windows_helper_pipe.dart';
 
 class Request {
 
@@ -178,74 +179,21 @@ class Request {
   }
 
   Future<bool> pingHelper() async {
-    try {
-      final response = await _dio
-          .get(
-            "http://$localhost:$helperPort/ping",
-            options: Options(
-              responseType: ResponseType.plain,
-            ),
-          )
-          .timeout(
-            const Duration(
-              milliseconds: 2000,
-            ),
-          );
-      if (response.statusCode != HttpStatus.ok) {
-        return false;
-      }
-      final diskHash = await coreUpdater.calcCoreSha256();
-      return diskHash != null && response.data == '2:$diskHash';
-    } catch (_) {
-      return false;
-    }
+    final hash = await coreUpdater.calcCoreSha256();
+    if (hash == null) return false;
+    return await callWindowsHelper({'command': 'ping'}) == '3:$hash';
   }
 
   Future<bool> startCoreByHelper(int port) async {
-    try {
-      final homeDirPath = await appPath.homeDirPath;
-      final response = await _dio
-          .post(
-            "http://$localhost:$helperPort/start",
-            data: json.encode({
-              "port": port,
-              "home_dir": homeDirPath,
-            }),
-            options: Options(
-              responseType: ResponseType.plain,
-            ),
-          )
-          .timeout(
-            const Duration(
-              milliseconds: 2000,
-            ),
-          );
-      if (response.statusCode != HttpStatus.ok) {
-        return false;
-      }
-      final data = response.data as String;
-      return data.isEmpty;
-    } catch (_) {
-      return false;
-    }
+    final homeDirPath = await appPath.homeDirPath;
+    return await callWindowsHelper({
+      'command': 'start',
+      'args': {'port': port, 'home_dir': homeDirPath},
+    }) == '';
   }
 
-  Future<bool> stopCoreByHelper() async {
-    try {
-      final response = await _dio
-          .post(
-            "http://$localhost:$helperPort/stop",
-            options: Options(responseType: ResponseType.plain),
-          )
-          .timeout(const Duration(milliseconds: 2000));
-
-      if (response.statusCode != HttpStatus.ok) return false;
-      final data = response.data as String;
-      return data.isEmpty;
-    } catch (_) {
-      return false;
-    }
-  }
+  Future<bool> stopCoreByHelper() async =>
+      await callWindowsHelper({'command': 'stop'}) == '';
 
   Future<Map<String, dynamic>?> getCoreVersion() async {
     try {

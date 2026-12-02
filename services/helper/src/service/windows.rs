@@ -1,10 +1,13 @@
-use crate::service::hub::run_service;
+use crate::service::hub::stop_core;
+use crate::service::pipe::run_service;
 
 use std::ffi::OsString;
+use std::sync::Arc;
 
 use std::time::Duration;
 
 use tokio::runtime::Runtime;
+use tokio::sync::Notify;
 
 use windows_service::{
     define_windows_service,
@@ -38,12 +41,17 @@ pub fn service_main(_arguments: Vec<OsString>) {
     }
 }
 async fn run_windows_service() -> anyhow::Result<()> {
+    let shutdown = Arc::new(Notify::new());
+    let signal = Arc::clone(&shutdown);
     let status_handle = service_control_handler::register(
         SERVICE_NAME,
         move |event| -> ServiceControlHandlerResult {
             match event {
                 ServiceControl::Interrogate => ServiceControlHandlerResult::NoError,
-                ServiceControl::Stop => std::process::exit(0),
+                ServiceControl::Stop => {
+                    signal.notify_one();
+                    ServiceControlHandlerResult::NoError
+                }
                 _ => ServiceControlHandlerResult::NotImplemented,
             }
         },
@@ -59,9 +67,26 @@ async fn run_windows_service() -> anyhow::Result<()> {
         process_id: None,
     })?;
 
-    run_service().await
+    let result = run_service(&shutdown).await;
+    let pending = status_handle.set_service_status(ServiceStatus {
+        service_type: SERVICE_TYPE,
+        current_state: ServiceState::StopPending,
+        controls_accepted: ServiceControlAccept::empty(),
+        exit_code: ServiceExitCode::Win32(0),
+        checkpoint: 1,
+        wait_hint: Duration::from_secs(5),
+        process_id: None,
+    });
+    tokio::task::spawn_blocking(stop_core).await?;
+    pending?;
+    status_handle.set_service_status(ServiceStatus {
+        service_type: SERVICE_TYPE,
+        current_state: ServiceState::Stopped,
+        controls_accepted: ServiceControlAccept::empty(),
+        exit_code: ServiceExitCode::Win32(if result.is_ok() { 0 } else { 1 }),
+        checkpoint: 0,
+        wait_hint: Duration::ZERO,
+        process_id: None,
+    })?;
+    result
 }
-
-
-
-

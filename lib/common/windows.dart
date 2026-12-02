@@ -194,21 +194,6 @@ class Windows {
     return true;
   }
 
-  Future<void> _killProcess(int port) async {
-    final result = await Process.run('netstat', ['-ano']);
-    final lines = result.stdout.toString().trim().split('\n');
-    for (final line in lines) {
-      if (!line.contains(":$port") || !line.contains("LISTENING")) {
-        continue;
-      }
-      final parts = line.trim().split(RegExp(r'\s+'));
-      final pid = int.tryParse(parts.last);
-      if (pid != null) {
-        await Process.run('taskkill', ['/PID', pid.toString(), '/F']);
-      }
-    }
-  }
-
   Future<WindowsHelperServiceStatus> checkService() async {
     // final qcResult = await Process.run('sc', ['qc', appHelperService]);
     // final qcOutput = qcResult.stdout.toString();
@@ -237,18 +222,16 @@ class Windows {
       return true;
     }
 
-    await _killProcess(helperPort);
-
     final command = [
       "/c",
       if (status == WindowsHelperServiceStatus.presence) ...[
         "sc",
-        "delete",
+        "stop",
         appHelperService,
-        "&&",
+        "&",
       ],
       "sc",
-      "create",
+      status == WindowsHelperServiceStatus.presence ? "config" : "create",
       appHelperService,
       'binPath= "${appPath.helperPath}"',
       'start= auto',

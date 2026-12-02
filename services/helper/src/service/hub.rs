@@ -1,16 +1,12 @@
 use once_cell::sync::Lazy;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
-use std::collections::VecDeque;
 use std::fs::File;
-use std::io::{BufRead, Error, Read};
+use std::io::{Error, Read};
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
-use std::{io, thread};
-use warp::{Filter, Reply};
 
-const LISTEN_PORT: u16 = 47890;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -36,18 +32,16 @@ fn sha256_file(path: &Path) -> Result<String, Error> {
 }
 
 const BUNDLED_CORE_HASH: &str = env!("TOKEN");
-const PROTOCOL_VERSION: &str = "2";
+const PROTOCOL_VERSION: &str = "3";
 
 fn ping() -> String {
     format!("{PROTOCOL_VERSION}:{BUNDLED_CORE_HASH}")
 }
 
-static LOGS: Lazy<Arc<Mutex<VecDeque<String>>>> =
-    Lazy::new(|| Arc::new(Mutex::new(VecDeque::with_capacity(100))));
 static PROCESS: Lazy<Arc<Mutex<Option<std::process::Child>>>> =
     Lazy::new(|| Arc::new(Mutex::new(None)));
 
-fn start(start_params: StartParams) -> impl Reply {
+fn start(start_params: StartParams) -> String {
     if start_params.port == 0 {
         return "Invalid core IPC port".to_string();
     }
@@ -65,7 +59,7 @@ fn start(start_params: StartParams) -> impl Reply {
     stop_child(&mut process);
     let mut command = Command::new(&core);
     command
-        .stderr(Stdio::piped())
+        .stderr(Stdio::null())
         .arg(start_params.port.to_string());
 
     if let Some(home_dir) = start_params.home_dir {
@@ -75,28 +69,9 @@ fn start(start_params: StartParams) -> impl Reply {
     match command.spawn() {
         Ok(child) => {
             *process = Some(child);
-            if let Some(ref mut child) = *process {
-                let stderr = child.stderr.take().unwrap();
-                let reader = io::BufReader::new(stderr);
-                thread::spawn(move || {
-                    for line in reader.lines() {
-                        match line {
-                            Ok(output) => {
-                                log_message(output);
-                            }
-                            Err(_) => {
-                                break;
-                            }
-                        }
-                    }
-                });
-            }
-            "".to_string()
+            String::new()
         }
-        Err(e) => {
-            log_message(e.to_string());
-            e.to_string()
-        }
+        Err(error) => error.to_string(),
     }
 }
 
@@ -107,86 +82,55 @@ fn stop_child(process: &mut Option<std::process::Child>) {
     }
 }
 
-fn stop() -> impl Reply {
+pub fn stop_core() {
     stop_child(&mut PROCESS.lock().unwrap());
-    ""
 }
 
-fn log_message(message: String) {
-    let mut log_buffer = LOGS.lock().unwrap();
-    if log_buffer.len() == 100 {
-        log_buffer.pop_front();
+#[derive(Deserialize)]
+#[serde(tag = "command", content = "args", rename_all = "snake_case", deny_unknown_fields)]
+enum Request {
+    Ping,
+    Start(StartParams),
+    Stop,
+}
+
+pub fn dispatch(message: &[u8]) -> String {
+    match serde_json::from_slice::<Request>(message) {
+        Ok(Request::Ping) => ping(),
+        Ok(Request::Start(params)) => start(params),
+        Ok(Request::Stop) => {
+            stop_core();
+            String::new()
+        }
+        Err(_) => "Invalid helper request".to_string(),
     }
-    log_buffer.push_back(format!("{}\n", message));
-}
-
-fn get_logs() -> impl Reply {
-    let log_buffer = LOGS.lock().unwrap();
-    let value = log_buffer
-        .iter()
-        .cloned()
-        .collect::<Vec<String>>()
-        .join("\n");
-    warp::reply::with_header(value, "Content-Type", "text/plain")
-}
-
-fn start_route() -> impl Filter<Extract = (impl Reply,), Error = warp::Rejection> + Clone {
-    warp::post()
-        .and(warp::path("start"))
-        .and(warp::path::end())
-        .and(warp::body::content_length_limit(4096))
-        .and(warp::body::json())
-        .map(start)
-}
-
-pub async fn run_service() -> anyhow::Result<()> {
-    let api_ping = warp::get()
-        .and(warp::path("ping"))
-        .and(warp::path::end())
-        .map(ping);
-    let api_stop = warp::post()
-        .and(warp::path("stop"))
-        .and(warp::path::end())
-        .map(stop);
-    let api_logs = warp::get()
-        .and(warp::path("logs"))
-        .and(warp::path::end())
-        .map(get_logs);
-
-    warp::serve(api_ping.or(start_route()).or(api_stop).or(api_logs))
-        .run(([127, 0, 0, 1], LISTEN_PORT))
-        .await;
-
-    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[tokio::test]
-    async fn start_rejects_caller_supplied_binary_paths() {
-        let response = warp::test::request()
-            .method("POST")
-            .path("/start")
-            .header("content-type", "application/json")
-            .body(r#"{"port":1234,"path":"other.exe"}"#)
-            .reply(&start_route())
-            .await;
-
-        assert_eq!(response.status(), warp::http::StatusCode::BAD_REQUEST);
+    #[test]
+    fn rejects_unrecognized_pipe_commands() {
+        assert_eq!(
+            dispatch(br#"{"command":"replace_core"}"#),
+            "Invalid helper request"
+        );
+        assert_eq!(
+            dispatch(br#"{"command":"start","args":{"port":10,"path":"other.exe"}}"#),
+            "Invalid helper request"
+        );
     }
 
-    #[tokio::test]
-    async fn start_rejects_zero_port_before_launching() {
-        let response = warp::test::request()
-            .method("POST")
-            .path("/start")
-            .header("content-type", "application/json")
-            .body(r#"{"port":0}"#)
-            .reply(&start_route())
-            .await;
+    #[test]
+    fn reports_pipe_protocol_version() {
+        assert!(dispatch(br#"{"command":"ping"}"#).starts_with("3:"));
+    }
 
-        assert_eq!(response.body().as_ref(), b"Invalid core IPC port");
+    #[test]
+    fn rejects_zero_port_before_launching() {
+        assert_eq!(
+            dispatch(br#"{"command":"start","args":{"port":0}}"#),
+            "Invalid core IPC port"
+        );
     }
 }

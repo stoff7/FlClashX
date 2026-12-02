@@ -1,8 +1,6 @@
+#[cfg(any(test, all(feature = "windows-service", windows)))]
 pub mod hub;
-#[cfg(all(feature = "windows-service", target_os = "windows"))]
+#[cfg(all(feature = "windows-service", windows))]
+mod pipe;
+#[cfg(all(feature = "windows-service", windows))]
 pub mod windows;
-
-
-
-
-

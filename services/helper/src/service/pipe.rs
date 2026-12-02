@@ -1,0 +1,182 @@
+use super::hub::dispatch;
+
+use std::io;
+use std::os::windows::io::AsRawHandle;
+use std::path::Path;
+use std::ptr::null_mut;
+use std::time::Duration;
+
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::windows::named_pipe::{NamedPipeServer, ServerOptions};
+use tokio::sync::Notify;
+use tokio::time::timeout;
+use windows_sys::Win32::Foundation::{
+    CloseHandle, LocalFree, ERROR_NO_DATA, ERROR_PIPE_NOT_CONNECTED, HANDLE,
+};
+use windows_sys::Win32::Security::Authorization::ConvertStringSecurityDescriptorToSecurityDescriptorW;
+use windows_sys::Win32::Security::SECURITY_ATTRIBUTES;
+use windows_sys::Win32::System::Pipes::GetNamedPipeClientProcessId;
+use windows_sys::Win32::System::Threading::{
+    OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION,
+};
+
+const PIPE_NAME: &str = r"\\.\pipe\FlClashX.Helper.v3";
+const MAX_REQUEST: u32 = 4096;
+
+// SYSTEM owns the pipe. Interactive users may read and write data, but cannot
+// create a server instance. Grant FILE_GENERIC_READ and FILE_WRITE_DATA.
+// The peer image is checked separately.
+const PIPE_ACL: &str = "D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;0x0012008B;;;IU)";
+
+fn create_pipe(name: &str) -> io::Result<NamedPipeServer> {
+    let descriptor_string: Vec<u16> = PIPE_ACL.encode_utf16().chain([0]).collect();
+    let mut descriptor = null_mut();
+    let converted = unsafe {
+        ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            descriptor_string.as_ptr(),
+            1,
+            &mut descriptor,
+            null_mut(),
+        )
+    };
+    if converted == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let mut attributes = SECURITY_ATTRIBUTES {
+        nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
+        lpSecurityDescriptor: descriptor,
+        bInheritHandle: 0,
+    };
+    let pipe = unsafe {
+        ServerOptions::new()
+            .first_pipe_instance(true)
+            .reject_remote_clients(true)
+            .create_with_security_attributes_raw(
+                name,
+                (&mut attributes as *mut SECURITY_ATTRIBUTES).cast(),
+            )
+    };
+    unsafe { LocalFree(descriptor as _) };
+    pipe
+}
+
+fn verify_peer(pipe: &NamedPipeServer, expected: &Path) -> bool {
+    let mut pid = 0;
+    let ok = unsafe { GetNamedPipeClientProcessId(pipe.as_raw_handle() as HANDLE, &mut pid) };
+    if ok == 0 || pid == 0 {
+        return false;
+    }
+    let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+    if process == 0 {
+        return false;
+    }
+    let mut path = vec![0u16; 32768];
+    let mut size = path.len() as u32;
+    let ok = unsafe { QueryFullProcessImageNameW(process, 0, path.as_mut_ptr(), &mut size) };
+    unsafe { CloseHandle(process) };
+    if ok == 0 {
+        return false;
+    }
+    let Ok(path) = String::from_utf16(&path[..size as usize]) else {
+        return false;
+    };
+    path.eq_ignore_ascii_case(&expected.to_string_lossy())
+}
+
+async fn read_request(pipe: &mut NamedPipeServer) -> io::Result<Vec<u8>> {
+    let len = pipe.read_u32_le().await?;
+    if len == 0 || len > MAX_REQUEST {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    let mut message = vec![0; len as usize];
+    pipe.read_exact(&mut message).await?;
+    Ok(message)
+}
+
+async fn write_response(pipe: &mut NamedPipeServer, response: &str) -> io::Result<()> {
+    pipe.write_u32_le(response.len() as u32).await?;
+    pipe.write_all(response.as_bytes()).await?;
+    // DisconnectNamedPipe discards unread bytes. Wait for the client to read.
+    pipe.read_u8().await?;
+    Ok(())
+}
+
+pub async fn run_service(shutdown: &Notify) -> anyhow::Result<()> {
+    let client = std::env::current_exe()?.with_file_name("FlClashX.exe");
+    let mut pipe = create_pipe(PIPE_NAME)?;
+    loop {
+        let connection = tokio::select! {
+            biased;
+            _ = shutdown.notified() => return Ok(()),
+            result = pipe.connect() => result,
+        };
+        if let Err(error) = connection {
+            if error.raw_os_error() != Some(ERROR_NO_DATA as i32) {
+                return Err(error.into());
+            }
+            disconnect(&pipe)?;
+            continue;
+        }
+        if verify_peer(&pipe, &client) {
+            if let Ok(Ok(message)) = timeout(Duration::from_secs(2), read_request(&mut pipe)).await {
+                let response = tokio::task::spawn_blocking(move || dispatch(&message)).await?;
+                let _ = timeout(Duration::from_secs(2), write_response(&mut pipe, &response)).await;
+            }
+        }
+        disconnect(&pipe)?;
+    }
+}
+
+fn disconnect(pipe: &NamedPipeServer) -> io::Result<()> {
+    match pipe.disconnect() {
+        Err(error) if error.raw_os_error() == Some(ERROR_PIPE_NOT_CONNECTED as i32) => Ok(()),
+        result => result,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs::OpenOptions;
+    use std::os::windows::fs::OpenOptionsExt;
+    use std::os::windows::io::IntoRawHandle;
+    use tokio::net::windows::named_pipe::NamedPipeClient;
+
+    #[tokio::test]
+    async fn verifies_peer_and_delivers_a_framed_response() -> anyhow::Result<()> {
+        let name = format!(r"\\.\pipe\FlClashX.Helper.Test.{}", std::process::id());
+        let mut server = create_pipe(&name)?;
+        // GENERIC_READ | FILE_WRITE_DATA, without FILE_CREATE_PIPE_INSTANCE.
+        let file = OpenOptions::new()
+            .access_mode(0x8000_0002)
+            .custom_flags(0x4000_0000) // FILE_FLAG_OVERLAPPED
+            .open(&name)?;
+        let mut client = unsafe { NamedPipeClient::from_raw_handle(file.into_raw_handle())? };
+        server.connect().await?;
+
+        let actual = std::env::current_exe()?;
+        assert!(verify_peer(&server, &actual));
+        assert!(!verify_peer(&server, &actual.with_file_name("other.exe")));
+
+        timeout(Duration::from_secs(2), async {
+            let client_exchange = async {
+                let request = br#"{"command":"ping"}"#;
+                client.write_u32_le(request.len() as u32).await?;
+                client.write_all(request).await?;
+                let size = client.read_u32_le().await?;
+                let mut response = vec![0; size as usize];
+                client.read_exact(&mut response).await?;
+                assert!(response.starts_with(b"3:"));
+                client.write_u8(1).await
+            };
+            let server_exchange = async {
+                let request = read_request(&mut server).await?;
+                write_response(&mut server, &dispatch(&request)).await
+            };
+            tokio::try_join!(client_exchange, server_exchange)
+        })
+        .await??;
+
+        Ok(())
+    }
+}
