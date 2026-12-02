@@ -654,6 +654,10 @@ class BuildCommand extends Command {
       [
         "flutter", "build", "windows", "--release",
         "--dart-define=APP_ENV=$env",
+        if (Platform.environment['MANUAL_APP_UPDATES'] == 'true')
+          '--dart-define=MANUAL_APP_UPDATES=true',
+        if (Platform.environment['BUILD_COMMIT'] case final String commit)
+          '--dart-define=BUILD_COMMIT=$commit',
         "--dart-define=CORE_SHA256=$token",
         "--dart-define=CORE_VERSION=$coreVersion",
         "--dart-define=APP_VERSION=${Build.appVersion}",

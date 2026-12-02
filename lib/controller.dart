@@ -290,7 +290,8 @@ class AppController {
                 autoLaunch: effectiveSettings.contains('autorun'),
                 silentLaunch: effectiveSettings.contains('shadowstart'),
                 autoRun: effectiveSettings.contains('autostart'),
-                autoCheckUpdate: effectiveSettings.contains('autoupdate'),
+                autoCheckUpdate: !manualAppUpdates &&
+                    effectiveSettings.contains('autoupdate'),
                 openLogs: effectiveSettings.contains('openlogs'),
                 closeConnections: effectiveSettings.contains('closeconnections'),
               ));
@@ -435,7 +436,12 @@ class AppController {
 
     final mergedHeaders = Map<String, String>.from(profile.providerHeaders)
       ..addAll(newProfile.providerHeaders);
-    for (final key in ['announce', 'support-url']) {
+    for (final key in [
+      'announce',
+      'support-url',
+      'x-hwid-max-devices-reached',
+      'x-hwid-not-supported',
+    ]) {
       if (!newProfile.providerHeaders.containsKey(key)) {
         mergedHeaders.remove(key);
       }
@@ -461,7 +467,8 @@ class AppController {
     // Profiles auto-update hourly: show the limit notice once per announce
     // text instead of popping the same dialog after every update.
     final shownKey = 'hwidLimitNoticeShown_${profile.id}';
-    if (showHwidLimit &&
+    if (!manualAppUpdates &&
+        showHwidLimit &&
         announceText != null &&
         announceText.isNotEmpty &&
         prefs.getString(shownKey) != announceText) {
@@ -482,10 +489,12 @@ class AppController {
     }
 
     // Check subscription expiration and show notification if needed
-    unawaited(SubscriptionNotificationService.checkAndNotify(newProfile)
-        .catchError((e) {
-      commonPrint.log("Error checking subscription: $e");
-    }));
+    if (!manualAppUpdates) {
+      unawaited(SubscriptionNotificationService.checkAndNotify(newProfile)
+          .catchError((e) {
+        commonPrint.log("Error checking subscription: $e");
+      }));
+    }
     } catch (e) {
       _ref.read(profilesProvider.notifier).setProfile(
         profile.copyWith(isUpdating: false),
@@ -495,6 +504,7 @@ class AppController {
   }
 
   void _showHwidNotSupportedNotice() {
+    if (manualAppUpdates) return;
     globalState.showMessage(
       title: 'HWID',
       message: TextSpan(text: appLocalizations.hwidNotSupported),
@@ -503,6 +513,7 @@ class AppController {
   }
 
   void _showHwidLimitNotice(String encodedText, String? supportUrl) {
+    if (manualAppUpdates) return;
     String? announceText;
     var textToDecode = encodedText;
 
@@ -1157,7 +1168,7 @@ class AppController {
   }
 
   Future<void> autoCheckUpdate() async {
-    if (!_ref.read(appSettingProvider).autoCheckUpdate) return;
+    if (manualAppUpdates || !_ref.read(appSettingProvider).autoCheckUpdate) return;
     final res = await request.checkForUpdate();
     checkUpdateResultHandle(data: res);
   }

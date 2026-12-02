@@ -130,6 +130,11 @@ class AppLocalizations {
   }
 
   /// `HWID binding is not supported on this platform.`
+  String get hwidDeviceLimitReached => Intl.message(
+        'Device limit reached',
+        name: 'hwidDeviceLimitReached',
+      );
+
   String get hwidNotSupported {
     return Intl.message(
       'HWID binding is not supported on this platform.',

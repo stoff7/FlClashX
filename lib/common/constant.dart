@@ -46,6 +46,10 @@ const clashConfigKey = "clash_config";
 const configKey = "config";
 const double dialogCommonWidth = 300;
 const repository = "pluralplay/FlClashX";
+const manualAppUpdates = bool.fromEnvironment('MANUAL_APP_UPDATES');
+const buildCommit = String.fromEnvironment('BUILD_COMMIT');
+const forkBuildsUrl =
+    'https://github.com/stoff7/FlClashX/actions/workflows/build-windows.yaml';
 const defaultExternalController = "127.0.0.1:9090";
 const maxMobileWidth = 600;
 const maxLaptopWidth = 840;

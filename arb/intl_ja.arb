@@ -1,4 +1,5 @@
 {
+  "hwidDeviceLimitReached": "デバイス数の上限に達しました",
   "rule": "ルールに従って",
   "global": "グローバル",
   "direct": "ダイレクト",

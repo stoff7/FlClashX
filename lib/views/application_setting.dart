@@ -586,7 +586,7 @@ class ApplicationSettingView extends StatelessWidget {
       AnimateTabItem(),
       OpenLogsItem(),
       CloseConnectionsItem(),
-      AutoCheckUpdateItem(),
+      if (!manualAppUpdates) AutoCheckUpdateItem(),
       // The in-app webview exists only on Android/iOS/macOS (webview_flutter);
       // hide the toggle where it could never take effect.
       if (Platform.isAndroid || Platform.isIOS || Platform.isMacOS)

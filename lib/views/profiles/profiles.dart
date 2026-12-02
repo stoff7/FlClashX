@@ -281,9 +281,25 @@ class _ProfileItemState extends State<ProfileItem> {
 
   List<Widget> _buildUrlProfileInfo(BuildContext context) {
     final subscriptionInfo = widget.profile.subscriptionInfo;
+    final headers = widget.profile.providerHeaders;
+    String? hwidStatus;
+    if (headers['x-hwid-max-devices-reached']?.toLowerCase() == 'true') {
+      hwidStatus = appLocalizations.hwidDeviceLimitReached;
+    } else if (headers['x-hwid-not-supported']?.toLowerCase() == 'true') {
+      hwidStatus = appLocalizations.hwidNotSupported;
+    }
+    final hwidNotice = hwidStatus == null
+        ? const SizedBox.shrink()
+        : Text(
+            hwidStatus,
+            style: context.textTheme.bodySmall?.copyWith(
+              color: Theme.of(context).colorScheme.error,
+            ),
+          );
 
     if (subscriptionInfo == null) {
       return [
+        hwidNotice,
         Text(
           widget.profile.lastUpdateDate?.lastUpdateTimeDesc ?? "",
           style: context.textTheme.labelMedium?.toLight,
@@ -299,6 +315,7 @@ class _ProfileItemState extends State<ProfileItem> {
         : "N/A";
 
     return [
+      hwidNotice,
       const SizedBox(height: 4),
       if (!isUnlimited)
         Builder(builder: (context) {

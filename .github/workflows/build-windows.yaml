@@ -51,6 +51,9 @@ jobs:
         run: go mod download
 
       - name: Build core, helper, app and installer
+        env:
+          MANUAL_APP_UPDATES: "true"
+          BUILD_COMMIT: ${{ github.sha }}
         run: dart setup.dart windows --arch amd64 --env stable
 
       - name: Verify packages and record checksums

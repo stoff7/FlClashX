@@ -124,9 +124,15 @@ class AboutView extends StatelessWidget {
         title: appLocalizations.more,
         items: [
           ListItem(
-            title: Text(appLocalizations.checkUpdate),
+            title: Text(
+              manualAppUpdates ? 'GitHub Actions' : appLocalizations.checkUpdate,
+            ),
             onTap: () {
-              _checkUpdate(context);
+              if (manualAppUpdates) {
+                globalState.openUrl(forkBuildsUrl);
+              } else {
+                _checkUpdate(context);
+              }
             },
             trailing: const Icon(Icons.update),
           ),
@@ -221,7 +227,9 @@ class AboutView extends StatelessWidget {
                         style: Theme.of(context).textTheme.headlineSmall,
                       ),
                       Text(
-                        globalState.packageInfo.version,
+                        buildCommit.isEmpty
+                            ? globalState.packageInfo.version
+                            : '${globalState.packageInfo.version} ($buildCommit)',
                         style: Theme.of(context).textTheme.labelLarge,
                       ),
                       const SizedBox(height: 4),
