@@ -729,6 +729,7 @@ func handleResetConnections() bool {
 	runLock.Lock()
 	defer runLock.Unlock()
 	resolver.ResetConnection()
+	closeConnections()
 	return true
 }
 

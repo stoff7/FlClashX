@@ -323,6 +323,7 @@ abstract class ClashHandlerInterface with ClashInterface {
   @override
   Future<bool> resetConnections() => invoke<bool>(
       method: ActionMethod.resetConnections,
+      timeout: const Duration(seconds: 5),
     );
 
   @override

@@ -7,6 +7,7 @@ import LaunchAtLogin
 class AppDelegate: FlutterAppDelegate {
     var statusBarController: StatusBarController?
     var zashboardChannel: FlutterMethodChannel?
+    private var wakeObserver: NSObjectProtocol?
     var zashboardWindowController: ZashboardWindowController?
 
     var flutterUIPopover = NSPopover.init()
@@ -38,12 +39,29 @@ class AppDelegate: FlutterAppDelegate {
         
         setupStatusBarChannel(flutterViewController: mainController)
         setupZashboardChannel(flutterViewController: mainController)
+        let networkEvents = FlutterMethodChannel(
+            name: "flclashx/network_events",
+            binaryMessenger: mainController.engine.binaryMessenger
+        )
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification,
+            object: nil,
+            queue: .main
+        ) { _ in
+            networkEvents.invokeMethod("wake", arguments: nil)
+        }
 
         super.applicationDidFinishLaunching(aNotification)
         
         mainFlutterWindow?.close()
     }
     
+    deinit {
+        if let wakeObserver = wakeObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver)
+        }
+    }
+
     func setupStatusBarChannel(flutterViewController: FlutterViewController) {
         let channel = FlutterMethodChannel(
             name: "status_bar_icon",

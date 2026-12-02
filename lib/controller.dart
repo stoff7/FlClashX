@@ -224,6 +224,88 @@ class AppController {
     return op;
   }
 
+  Timer? _desktopNetworkTimer;
+  Set<String>? _desktopTransports;
+  int _desktopNetworkEpoch = 0;
+
+  void onDesktopNetworkChanged(Set<String> transports) {
+    if (setEquals(_desktopTransports, transports)) return;
+    _desktopTransports = transports;
+    if (transports.isEmpty) {
+      cancelDesktopNetworkRecovery();
+      return;
+    }
+    scheduleDesktopNetworkRecovery();
+  }
+
+  void cancelDesktopNetworkRecovery() {
+    _desktopNetworkEpoch++;
+    _desktopNetworkTimer?.cancel();
+    _desktopNetworkTimer = null;
+  }
+
+  void scheduleDesktopNetworkRecovery() {
+    cancelDesktopNetworkRecovery();
+    if (!system.isDesktop ||
+        !globalState.isStart ||
+        _desktopTransports?.isEmpty == true) {
+      return;
+    }
+
+    final networkEpoch = _desktopNetworkEpoch;
+    final statusEpoch = _statusEpoch;
+    _desktopNetworkTimer = Timer(const Duration(seconds: 2), () {
+      _desktopNetworkTimer = null;
+      final op = _statusOp.then((_) async {
+        if (networkEpoch != _desktopNetworkEpoch ||
+            statusEpoch != _statusEpoch ||
+            !globalState.isStart) {
+          return;
+        }
+
+        if (windowsGuardEnabled.value) {
+          try {
+            await _refreshGuardedTunnel(statusEpoch);
+          } catch (error) {
+            commonPrint.log('Protected network recovery failed: $error');
+            await globalState.handleStop();
+            stopRunTimeTimer();
+            _ref.read(runTimeProvider.notifier).value = null;
+            globalState.showNotifier(error.toString());
+            return;
+          }
+        }
+        if (statusEpoch != _statusEpoch || !globalState.isStart) return;
+        if (!await clashCore.resetConnections()) {
+          commonPrint.log('Network recovery did not receive a core acknowledgment');
+        }
+        unawaited(updateLocalIp());
+        addCheckIpNumDebounce();
+      });
+      _statusOp = op.catchError((Object error) {
+        commonPrint.log('Network recovery failed: $error');
+      });
+    });
+  }
+
+  Future<void> _refreshGuardedTunnel(int statusEpoch) async {
+    try {
+      await _windowsGuard.attach();
+      return;
+    } catch (error) {
+      commonPrint.log('Rebinding the protected TUN: $error');
+    }
+    if (statusEpoch != _statusEpoch) return;
+    await _armWindowsGuard();
+    final startTime = globalState.startTime;
+    await globalState.handleStop();
+    if (statusEpoch != _statusEpoch) return;
+    if (!await _startListenersWithGuard()) {
+      throw StateError('Could not restore the protected tunnel');
+    }
+    globalState.startTime = startTime;
+  }
+
   Future<void> _markDesktopCoreUnavailable() {
     final epoch = _statusEpoch;
     final op = _statusOp.then((_) async {
@@ -1162,6 +1244,8 @@ class AppController {
   }
 
   Future<void> handleExit() async {
+    _statusEpoch++;
+    cancelDesktopNetworkRecovery();
     // Bound the cleanup instead of pre-arming a 300ms hard-exit timer. On macOS the
     // DNS/proxy teardown is several slow networksetup/route subprocesses that easily
     // overrun 300ms, so the old timer fired mid-cleanup and exit(0) skipped the DNS
@@ -1195,6 +1279,8 @@ class AppController {
   }
 
   Future<void> handleRestart() async {
+    _statusEpoch++;
+    cancelDesktopNetworkRecovery();
     commonPrint.log("Starting application restart...");
 
     // Stop the current core BEFORE relaunching so the new instance can connect
@@ -1237,6 +1323,8 @@ class AppController {
   }
 
   Future handleClear() async {
+    _statusEpoch++;
+    cancelDesktopNetworkRecovery();
     try {
       // Stop proxy/VPN first
       await globalState.handleStop();

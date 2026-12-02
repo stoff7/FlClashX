@@ -11,6 +11,7 @@ import 'package:flclashx/plugins/app.dart';
 import 'package:flclashx/providers/providers.dart';
 import 'package:flclashx/state.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_displaymode/flutter_displaymode.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -29,6 +30,7 @@ class Application extends ConsumerStatefulWidget {
 
 class ApplicationState extends ConsumerState<Application> {
   Timer? _autoUpdateProfilesTaskTimer;
+  static const _networkEvents = MethodChannel('flclashx/network_events');
 
   final _pageTransitionsTheme = const PageTransitionsTheme(
     builders: <TargetPlatform, PageTransitionsBuilder>{
@@ -70,6 +72,14 @@ class ApplicationState extends ConsumerState<Application> {
         globalState.appController = AppController(currentContext, ref);
       }
       await globalState.appController.init();
+      if (!mounted) return;
+      if (Platform.isWindows || Platform.isMacOS) {
+        _networkEvents.setMethodCallHandler((call) async {
+          if (call.method == 'wake') {
+            globalState.appController.scheduleDesktopNetworkRecovery();
+          }
+        });
+      }
       globalState.appController.initLink();
       app?.initShortcuts();
     });
@@ -108,6 +118,20 @@ class ApplicationState extends ConsumerState<Application> {
         child: ClashManager(
           child: ConnectivityManager(
             onConnectivityChanged: (results) async {
+              if (system.isDesktop) {
+                final transports = results
+                    .where((result) =>
+                        result != ConnectivityResult.none &&
+                        result != ConnectivityResult.vpn)
+                    .map((result) => result.name)
+                    .toSet();
+                // Opening our own TUN can change the reported VPN flag.
+                if (transports.isNotEmpty ||
+                    !results.contains(ConnectivityResult.vpn)) {
+                  globalState.appController.onDesktopNetworkChanged(transports);
+                }
+                return;
+              }
               if (!results.contains(ConnectivityResult.vpn)) {
                 clashCore.closeConnections();
               }
@@ -213,6 +237,12 @@ class ApplicationState extends ConsumerState<Application> {
   @override
   void dispose() {
     linkManager.destroy();
+    if (system.isDesktop) {
+      globalState.appController.cancelDesktopNetworkRecovery();
+    }
+    if (Platform.isWindows || Platform.isMacOS) {
+      _networkEvents.setMethodCallHandler(null);
+    }
     globalState.stopGroupsUpdateTask();
     _autoUpdateProfilesTaskTimer?.cancel();
     if (Platform.isAndroid) {

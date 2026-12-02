@@ -179,9 +179,7 @@ class ClashCore {
     clashInterface.closeConnections();
   }
 
-  void resetConnections() {
-    clashInterface.resetConnections();
-  }
+  Future<bool> resetConnections() async => clashInterface.resetConnections();
 
   Future<List<ExternalProvider>> getExternalProviders() async {
     final externalProvidersRawString =
