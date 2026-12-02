@@ -6,3 +6,5 @@ mod pipe;
 pub mod windows;
 #[cfg(all(feature = "windows-service", windows))]
 mod guard;
+#[cfg(all(feature = "windows-service", windows))]
+pub use guard::recover_persistent;

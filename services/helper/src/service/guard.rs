@@ -5,7 +5,7 @@ use std::sync::Mutex;
 
 use anyhow::{bail, Context, Result};
 use windows_sys::core::GUID;
-use windows_sys::Win32::Foundation::HANDLE;
+use windows_sys::Win32::Foundation::{FWP_E_FILTER_NOT_FOUND, FWP_E_SUBLAYER_NOT_FOUND, HANDLE};
 use windows_sys::Win32::NetworkManagement::IpHelper::{
     ConvertInterfaceAliasToLuid, GetIfEntry2, IF_TYPE_PROP_VIRTUAL, MIB_IF_ROW2,
 };
@@ -14,6 +14,16 @@ use windows_sys::Win32::NetworkManagement::WindowsFilteringPlatform::*;
 use windows_sys::Win32::System::Rpc::RPC_C_AUTHN_WINNT;
 
 const SUBLAYER: GUID = GUID::from_u128(0x35689675_f54d_46e9_ac38_b0281c31182d);
+// Keep these keys stable so an elevated helper can recover across app versions.
+const PERSISTENT_SUBLAYER: GUID = GUID::from_u128(0x9a99bb8e_4be2_4ed5_95dc_40b95881c1ab);
+const PERSISTENT_FILTER_KEYS: [GUID; 6] = [
+    GUID::from_u128(0xdc11f61c_87c2_4778_b80e_1568c2f02105),
+    GUID::from_u128(0xdc11f61c_87c2_4778_b80e_1568c2f02106),
+    GUID::from_u128(0xdc11f61c_87c2_4778_b80e_1568c2f02107),
+    GUID::from_u128(0xdc11f61c_87c2_4778_b80e_1568c2f02108),
+    GUID::from_u128(0xdc11f61c_87c2_4778_b80e_1568c2f02109),
+    GUID::from_u128(0xdc11f61c_87c2_4778_b80e_1568c2f0210a),
+];
 const TUN_ALIAS: &str = "FlClashX Guard";
 const LAYERS: [GUID; 2] = [
     FWPM_LAYER_ALE_AUTH_CONNECT_V4,
@@ -75,20 +85,7 @@ pub fn arm() -> Result<()> {
         return guard.replace_filters(None, false);
     }
 
-    let mut session: FWPM_SESSION0 = unsafe { std::mem::zeroed() };
-    session.flags = FWPM_SESSION_FLAG_DYNAMIC;
-    session.txnWaitTimeoutInMSec = 1000;
-    let mut engine = 0;
-    check(
-        "FwpmEngineOpen0",
-        unsafe {
-            FwpmEngineOpen0(null(), RPC_C_AUTHN_WINNT, null(), &session, &mut engine)
-        },
-    )?;
-    let mut guard = Guard {
-        engine,
-        filters: Vec::new(),
-    };
+    let mut guard = Guard::open(FWPM_SESSION_FLAG_DYNAMIC)?;
     guard.replace_filters(None, true)?;
     *slot = Some(guard);
     Ok(())
@@ -127,14 +124,58 @@ pub fn release() -> Result<()> {
     Ok(())
 }
 
+pub fn recover_persistent() -> Result<()> {
+    let guard = Guard::open(0)?;
+    guard.transaction(|| {
+        for key in &PERSISTENT_FILTER_KEYS {
+            let code = unsafe { FwpmFilterDeleteByKey0(guard.engine, key) };
+            if code != FWP_E_FILTER_NOT_FOUND as u32 {
+                check("FwpmFilterDeleteByKey0", code)?;
+            }
+        }
+        let code = unsafe { FwpmSubLayerDeleteByKey0(guard.engine, &PERSISTENT_SUBLAYER) };
+        if code != FWP_E_SUBLAYER_NOT_FOUND as u32 {
+            check("FwpmSubLayerDeleteByKey0", code)?;
+        }
+        Ok(())
+    })
+}
+
 impl Guard {
-    fn replace_filters(&mut self, tunnel: Option<u64>, create_sublayer: bool) -> Result<()> {
-        let app_id = AppId::bundled_core()?;
+    fn open(flags: u32) -> Result<Self> {
+        let mut session: FWPM_SESSION0 = unsafe { std::mem::zeroed() };
+        session.flags = flags;
+        session.txnWaitTimeoutInMSec = 1000;
+        let mut engine = 0;
+        check("FwpmEngineOpen0", unsafe {
+            FwpmEngineOpen0(null(), RPC_C_AUTHN_WINNT, null(), &session, &mut engine)
+        })?;
+        Ok(Self {
+            engine,
+            filters: Vec::new(),
+        })
+    }
+
+    fn transaction<T>(&self, apply: impl FnOnce() -> Result<T>) -> Result<T> {
         check(
             "FwpmTransactionBegin0",
             unsafe { FwpmTransactionBegin0(self.engine, 0) },
         )?;
-        let result = (|| {
+        let result = apply().and_then(|value| {
+            check("FwpmTransactionCommit0", unsafe {
+                FwpmTransactionCommit0(self.engine)
+            })?;
+            Ok(value)
+        });
+        if result.is_err() {
+            unsafe { FwpmTransactionAbort0(self.engine) };
+        }
+        result
+    }
+
+    fn replace_filters(&mut self, tunnel: Option<u64>, create_sublayer: bool) -> Result<()> {
+        let app_id = AppId::bundled_core()?;
+        self.filters = self.transaction(|| {
             if create_sublayer {
                 let mut name: Vec<u16> = "FlClashX network guard".encode_utf16().chain([0]).collect();
                 let mut sublayer: FWPM_SUBLAYER0 = unsafe { std::mem::zeroed() };
@@ -189,22 +230,9 @@ impl Guard {
                     ids.push(self.add_filter(layer, FWP_ACTION_PERMIT, 2, Some(adapter))?);
                 }
             }
-            check(
-                "FwpmTransactionCommit0",
-                unsafe { FwpmTransactionCommit0(self.engine) },
-            )?;
             Ok(ids)
-        })();
-        match result {
-            Ok(ids) => {
-                self.filters = ids;
-                Ok(())
-            }
-            Err(error) => {
-                unsafe { FwpmTransactionAbort0(self.engine) };
-                Err(error)
-            }
-        }
+        })?;
+        Ok(())
     }
 
     fn add_filter(

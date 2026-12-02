@@ -38,6 +38,21 @@ Open the successful **Build Windows** run in
 The packages are unsigned. Installation requires administrator access for the
 Windows helper service.
 
+## Local network recovery
+
+Close FlClashX. Run the following in an elevated PowerShell from the installed
+helper's directory. The command can run while the helper service is stopped.
+
+```powershell
+sc.exe stop FlClashHelperService
+.\FlClashHelperService.exe --recover-network
+```
+
+Wait for the service to stop before running recovery. The command removes the
+reserved FlClashX persistent Windows Filtering Platform objects. A repeated
+run succeeds when the objects are already absent. The uninstaller runs the
+same recovery and stops at this step if it fails.
+
 ## Acceptance checks
 
 CI must pass `flutter test test/xray_test.dart`, compile the patched core and

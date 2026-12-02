@@ -168,6 +168,7 @@ end;
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   ResultCode: Integer;
+  Helper: String;
 begin
   case CurUninstallStep of
     usUninstall:
@@ -178,6 +179,15 @@ begin
       
       // Kill all processes
       KillProcesses;
+
+      Helper := ExpandConstant('{app}\FlClashHelperService.exe');
+      if (not Exec(Helper, '--recover-network', '', SW_HIDE, ewWaitUntilTerminated, ResultCode))
+        or (ResultCode <> 0) then
+      begin
+        MsgBox('Не удалось снять сетевые фильтры FlClashX. Восстановите сеть через FlClashHelperService.exe --recover-network от имени администратора и повторите удаление.',
+          mbError, MB_OK);
+        Abort;
+      end;
       
       // Delete service
       Exec('sc.exe', 'delete "FlClashHelperService"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
