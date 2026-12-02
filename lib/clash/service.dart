@@ -138,7 +138,7 @@ class ClashService extends ClashHandlerInterface {
           ? "${serverSocket.port}"
           : serverSocket.address.address;
       if (Platform.isWindows && await system.checkIsAdmin()) {
-        final isSuccess = await request.startCoreByHelper(arg);
+        final isSuccess = await request.startCoreByHelper(serverSocket.port);
         if (isSuccess) {
           return;
         }

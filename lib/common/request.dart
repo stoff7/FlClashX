@@ -194,25 +194,21 @@ class Request {
       if (response.statusCode != HttpStatus.ok) {
         return false;
       }
-      // Compare against the binary actually on disk, not the build-time
-      // constant — a separately updated core is otherwise reported as a
-      // helper mismatch forever.
       final diskHash = await coreUpdater.calcCoreSha256();
-      return diskHash != null && (response.data as String) == diskHash;
+      return diskHash != null && response.data == '2:$diskHash';
     } catch (_) {
       return false;
     }
   }
 
-  Future<bool> startCoreByHelper(String arg) async {
+  Future<bool> startCoreByHelper(int port) async {
     try {
       final homeDirPath = await appPath.homeDirPath;
       final response = await _dio
           .post(
             "http://$localhost:$helperPort/start",
             data: json.encode({
-              "path": appPath.corePath,
-              "arg": arg,
+              "port": port,
               "home_dir": homeDirPath,
             }),
             options: Options(

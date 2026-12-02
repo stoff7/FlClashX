@@ -1,9 +1,10 @@
 use once_cell::sync::Lazy;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::collections::VecDeque;
 use std::fs::File;
 use std::io::{BufRead, Error, Read};
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::{io, thread};
@@ -11,14 +12,14 @@ use warp::{Filter, Reply};
 
 const LISTEN_PORT: u16 = 47890;
 
-#[derive(Debug, Deserialize, Serialize, Clone)]
-pub struct StartParams {
-    pub path: String,
-    pub arg: String,
-    pub home_dir: Option<String>,
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StartParams {
+    port: u16,
+    home_dir: Option<String>,
 }
 
-fn sha256_file(path: &str) -> Result<String, Error> {
+fn sha256_file(path: &Path) -> Result<String, Error> {
     let mut file = File::open(path)?;
     let mut hasher = Sha256::new();
     let mut buffer = [0; 4096];
@@ -34,27 +35,11 @@ fn sha256_file(path: &str) -> Result<String, Error> {
     Ok(format!("{:x}", hasher.finalize()))
 }
 
-fn allowed_hash_path() -> Option<std::path::PathBuf> {
-    Some(
-        std::env::current_exe()
-            .ok()?
-            .parent()?
-            .join("allowed_core.sha256"),
-    )
-}
+const BUNDLED_CORE_HASH: &str = env!("TOKEN");
+const PROTOCOL_VERSION: &str = "2";
 
-/// Core updates delivered by the app rewrite this file (admin-writable only in
-/// per-machine installs); the compiled-in TOKEN covers fresh installs.
-fn allowed_hash() -> String {
-    if let Some(path) = allowed_hash_path() {
-        if let Ok(content) = std::fs::read_to_string(&path) {
-            let hash = content.trim().to_lowercase();
-            if hash.len() == 64 && hash.chars().all(|c| c.is_ascii_hexdigit()) {
-                return hash;
-            }
-        }
-    }
-    env!("TOKEN").to_string()
+fn ping() -> String {
+    format!("{PROTOCOL_VERSION}:{BUNDLED_CORE_HASH}")
 }
 
 static LOGS: Lazy<Arc<Mutex<VecDeque<String>>>> =
@@ -63,22 +48,30 @@ static PROCESS: Lazy<Arc<Mutex<Option<std::process::Child>>>> =
     Lazy::new(|| Arc::new(Mutex::new(None)));
 
 fn start(start_params: StartParams) -> impl Reply {
-    let sha256 = sha256_file(start_params.path.as_str()).unwrap_or("".to_string());
-    let allowed = allowed_hash();
-    if sha256 != allowed {
-        return format!("The SHA256 hash of the program requesting execution is: {}. The helper program only allows execution of applications with the SHA256 hash: {}.", sha256, allowed,);
+    if start_params.port == 0 {
+        return "Invalid core IPC port".to_string();
     }
-    stop();
+    let Ok(helper) = std::env::current_exe() else {
+        return "Cannot resolve the helper directory".to_string();
+    };
+    let core = helper.with_file_name("FlClashCore.exe");
+    if BUNDLED_CORE_HASH.is_empty()
+        || !matches!(sha256_file(&core), Ok(hash) if hash == BUNDLED_CORE_HASH)
+    {
+        return "The installed core does not match this helper build".to_string();
+    }
+
     let mut process = PROCESS.lock().unwrap();
-    let mut command = Command::new(&start_params.path);
-    command.stderr(Stdio::piped()).arg(&start_params.arg);
-    
-    // Set SAFE_PATHS to prevent "path is not subpath of home directory" errors
-    // This ensures the core can access provider files before SetHomeDir is called
+    stop_child(&mut process);
+    let mut command = Command::new(&core);
+    command
+        .stderr(Stdio::piped())
+        .arg(start_params.port.to_string());
+
     if let Some(home_dir) = start_params.home_dir {
         command.env("SAFE_PATHS", home_dir);
     }
-    
+
     match command.spawn() {
         Ok(child) => {
             *process = Some(child);
@@ -107,14 +100,16 @@ fn start(start_params: StartParams) -> impl Reply {
     }
 }
 
-fn stop() -> impl Reply {
-    let mut process = PROCESS.lock().unwrap();
+fn stop_child(process: &mut Option<std::process::Child>) {
     if let Some(mut child) = process.take() {
         let _ = child.kill();
         let _ = child.wait();
     }
-    *process = None;
-    "".to_string()
+}
+
+fn stop() -> impl Reply {
+    stop_child(&mut PROCESS.lock().unwrap());
+    ""
 }
 
 fn log_message(message: String) {
@@ -135,27 +130,63 @@ fn get_logs() -> impl Reply {
     warp::reply::with_header(value, "Content-Type", "text/plain")
 }
 
-pub async fn run_service() -> anyhow::Result<()> {
-    let api_ping = warp::get().and(warp::path("ping")).map(allowed_hash);
-
-    let api_start = warp::post()
+fn start_route() -> impl Filter<Extract = (impl Reply,), Error = warp::Rejection> + Clone {
+    warp::post()
         .and(warp::path("start"))
+        .and(warp::path::end())
+        .and(warp::body::content_length_limit(4096))
         .and(warp::body::json())
-        .map(|start_params: StartParams| start(start_params));
+        .map(start)
+}
 
-    let api_stop = warp::post().and(warp::path("stop")).map(|| stop());
+pub async fn run_service() -> anyhow::Result<()> {
+    let api_ping = warp::get()
+        .and(warp::path("ping"))
+        .and(warp::path::end())
+        .map(ping);
+    let api_stop = warp::post()
+        .and(warp::path("stop"))
+        .and(warp::path::end())
+        .map(stop);
+    let api_logs = warp::get()
+        .and(warp::path("logs"))
+        .and(warp::path::end())
+        .map(get_logs);
 
-    let api_logs = warp::get().and(warp::path("logs")).map(|| get_logs());
-
-
-    warp::serve(
-        api_ping
-            .or(api_start)
-            .or(api_stop)
-            .or(api_logs),
-    )
-    .run(([127, 0, 0, 1], LISTEN_PORT))
-    .await;
+    warp::serve(api_ping.or(start_route()).or(api_stop).or(api_logs))
+        .run(([127, 0, 0, 1], LISTEN_PORT))
+        .await;
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn start_rejects_caller_supplied_binary_paths() {
+        let response = warp::test::request()
+            .method("POST")
+            .path("/start")
+            .header("content-type", "application/json")
+            .body(r#"{"port":1234,"path":"other.exe"}"#)
+            .reply(&start_route())
+            .await;
+
+        assert_eq!(response.status(), warp::http::StatusCode::BAD_REQUEST);
+    }
+
+    #[tokio::test]
+    async fn start_rejects_zero_port_before_launching() {
+        let response = warp::test::request()
+            .method("POST")
+            .path("/start")
+            .header("content-type", "application/json")
+            .body(r#"{"port":0}"#)
+            .reply(&start_route())
+            .await;
+
+        assert_eq!(response.body().as_ref(), b"Invalid core IPC port");
+    }
 }

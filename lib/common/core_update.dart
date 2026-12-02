@@ -39,24 +39,6 @@ class CoreUpdater {
     }
   }
 
-  /// The helper service only launches a core whose SHA-256 matches its
-  /// allow-list; keep that list in sync with the binary on disk. A plain write
-  /// covers per-user installs; Program Files needs one UAC prompt.
-  Future<void> syncHelperAllowedHash() async {
-    final hash = await calcCoreSha256();
-    if (hash == null) {
-      return;
-    }
-    final path = appPath.allowedCoreHashPath;
-    try {
-      await File(path).writeAsString(hash, flush: true);
-      commonPrint.log("helper allowed-hash updated");
-    } catch (_) {
-      final ok = windows?.runas("cmd.exe", '/c echo $hash> "$path"') ?? false;
-      commonPrint.log("helper allowed-hash elevated write: $ok");
-    }
-  }
-
 }
 
 final coreUpdater = CoreUpdater();
