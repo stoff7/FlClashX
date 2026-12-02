@@ -49,6 +49,9 @@ jobs:
       - name: Test profile and Windows protection logic
         run: flutter test test/xray_test.dart test/connection_snapshot_test.dart test/site_route_link_test.dart test/windows_network_guard_test.dart
 
+      - name: Test Vivaldi extension policies
+        run: node --test extensions/vivaldi/test/cookies.test.mjs extensions/vivaldi/test/study-policy.test.mjs
+
       - name: Download pinned Go modules
         working-directory: core
         run: go mod download
@@ -64,7 +67,10 @@ jobs:
         run: |
           go -C extensions/vivaldi/host build -o "$PWD/dist/FlClashXBrowserHost.exe" .
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $files = @('manifest.json', 'popup.html', 'popup.css', 'popup.mjs', 'cookies.mjs', 'README.md')
+          $files = @(
+            'manifest.json', 'popup.html', 'popup.css', 'popup.mjs', 'cookies.mjs',
+            'study-policy.mjs', 'study-popup.mjs', 'study-worker.mjs', 'README.md'
+          )
           Compress-Archive -Path ($files | ForEach-Object { "extensions/vivaldi/$_" }) -DestinationPath dist/FlClashX-vivaldi.zip
 
       - name: Verify packages and record checksums

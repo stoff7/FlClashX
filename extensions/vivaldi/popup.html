@@ -14,6 +14,15 @@
     <button id="connect-tunnel" type="button" disabled>Подключить</button>
     <button id="disconnect-tunnel" type="button" disabled>Отключить</button>
   </section>
+  <section id="study" aria-labelledby="study-title" hidden>
+    <h2 id="study-title">Запросы сайта</h2>
+    <p>Наблюдение длится 10 минут. Можно временно блокировать отдельные адреса в этой вкладке.</p>
+    <button id="study-start" type="button" disabled>Начать наблюдение</button>
+    <button id="study-refresh" type="button" hidden>Обновить список</button>
+    <button id="study-stop" type="button" hidden>Снять фильтры и завершить</button>
+    <p id="study-status" role="status"></p>
+    <ul id="study-hosts"></ul>
+  </section>
   <h2>Cookies сайта</h2>
   <p id="site"></p>
   <fieldset id="route" disabled>

@@ -1,12 +1,14 @@
 {
   "manifest_version": 3,
   "name": "FlClashX — туннель и данные сайта",
-  "version": "0.2.0",
-  "description": "Управление FlClashX, маршруты сайтов и данные cookies текущей страницы.",
+  "version": "0.3.0",
+  "description": "Управление FlClashX, маршруты, cookies и запросы текущего сайта.",
   "permissions": [
     "activeTab",
     "cookies",
-    "nativeMessaging"
+    "nativeMessaging",
+    "storage",
+    "alarms"
   ],
   "optional_host_permissions": [
     "http://*/*",
@@ -15,5 +17,13 @@
   "action": {
     "default_popup": "popup.html"
   },
-  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA3Uc/u1ppj0JY8SgLXhlqS7HzaafxrKPW0+gJmkfNhofaYLVHwj00w3iUKhtbrRvGXWjTCGVUys500K8Ubd1eZRI6eO4TMqbVSkMgzQTIGP1dT0H4G8hLt2TLhIzBwI4BknzDR9grjKhRPJd5w3vEW12aKFjdjD0gYxBTC/9TT0WQbQBw+FNEO9Pa6KNJh2HKLEAE54da+nzZLtn2wuyPdxy2elGX12RxLjwl9SmJHqYAr/vyzGKYHvfMwk2rG9N5/IoWZXD0FBit9TrJ5T5mn5vpCIn//gh4OOPecNGhUYkCUbObsB9Y5d2ZR/vKmZzOCSl1tG9faBR8KawCy30NHwIDAQAB"
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA3Uc/u1ppj0JY8SgLXhlqS7HzaafxrKPW0+gJmkfNhofaYLVHwj00w3iUKhtbrRvGXWjTCGVUys500K8Ubd1eZRI6eO4TMqbVSkMgzQTIGP1dT0H4G8hLt2TLhIzBwI4BknzDR9grjKhRPJd5w3vEW12aKFjdjD0gYxBTC/9TT0WQbQBw+FNEO9Pa6KNJh2HKLEAE54da+nzZLtn2wuyPdxy2elGX12RxLjwl9SmJHqYAr/vyzGKYHvfMwk2rG9N5/IoWZXD0FBit9TrJ5T5mn5vpCIn//gh4OOPecNGhUYkCUbObsB9Y5d2ZR/vKmZzOCSl1tG9faBR8KawCy30NHwIDAQAB",
+  "optional_permissions": [
+    "webRequest",
+    "declarativeNetRequestWithHostAccess"
+  ],
+  "background": {
+    "service_worker": "study-worker.mjs",
+    "type": "module"
+  }
 }

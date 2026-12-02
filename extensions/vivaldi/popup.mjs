@@ -1,4 +1,5 @@
 import { deletePageCookie, listPageCookies } from './cookies.mjs';
+import { setupSiteStudy } from './study-popup.mjs';
 
 const load = document.querySelector('#load');
 const site = document.querySelector('#site');
@@ -61,6 +62,7 @@ async function initialize() {
     return;
   }
   site.textContent = url.hostname;
+  setupSiteStudy(tab.id, url.origin);
   const route = document.querySelector('#route');
   const subdomains = document.querySelector('#subdomains');
   const openRoute = document.querySelector('#open-route');
