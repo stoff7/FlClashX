@@ -86,7 +86,7 @@ class CommonCard extends StatelessWidget {
     this.type = CommonCardType.plain,
     this.onPressed,
     this.selectWidget,
-    this.radius = 12,
+    this.radius = 16,
     required this.child,
     this.padding,
     this.enterAnimated = false,
@@ -108,38 +108,43 @@ class CommonCard extends StatelessWidget {
 
   BorderSide getBorderSide(BuildContext context, Set<WidgetState> states) {
     final colorScheme = context.colorScheme;
+    if (states.contains(WidgetState.focused)) {
+      return BorderSide(
+        color: colorScheme.primary,
+        width: 2,
+      );
+    }
     if (type == CommonCardType.filled) {
       return BorderSide.none;
     }
-    final hoverColor = isSelected
-        ? colorScheme.primary.opacity80
-        : colorScheme.primary.opacity60;
     if (states.contains(WidgetState.hovered) ||
-        states.contains(WidgetState.focused) ||
         states.contains(WidgetState.pressed)) {
       return BorderSide(
-        color: hoverColor,
+        color: colorScheme.primary.withValues(alpha: isSelected ? 0.9 : 0.55),
+        width: isSelected ? 1.5 : 1,
       );
     }
     return BorderSide(
       color: isSelected
           ? colorScheme.primary
-          : colorScheme.surfaceContainerHighest,
+          : colorScheme.outlineVariant.withValues(alpha: 0.55),
+      width: isSelected ? 1.5 : 1,
     );
   }
 
   Color? getBackgroundColor(BuildContext context, Set<WidgetState> states) {
     final colorScheme = context.colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     if (type == CommonCardType.filled) {
       if (isSelected) {
-        return colorScheme.secondaryContainer.opacity80;
+        return colorScheme.primary.withValues(alpha: isDark ? 0.16 : 0.10);
       }
-      return colorScheme.surfaceContainer.withValues(alpha: 0.85);
+      return colorScheme.surfaceContainer;
     }
     if (isSelected) {
-      return colorScheme.secondaryContainer.withValues(alpha: 0.85);
+      return colorScheme.primary.withValues(alpha: isDark ? 0.14 : 0.08);
     }
-    return colorScheme.surfaceContainerLow.withValues(alpha: 0.85);
+    return colorScheme.surfaceContainerLow;
   }
 
   @override

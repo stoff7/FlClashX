@@ -478,6 +478,11 @@ class GlobalState {
     // Every proxy-group name in declaration order (see proxyGroupOrder).
     final parsedProxyGroupOrder = <String>[];
     var parsedGlobalOverride = false;
+    applyCustomProxiesOverlay(
+      rawConfig,
+      profile.overrideData,
+      scriptActive: config.scriptProps.currentScript != null,
+    );
     final rawGroups = rawConfig["proxy-groups"];
     if (rawGroups is List) {
       for (final g in rawGroups) {

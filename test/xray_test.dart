@@ -114,4 +114,45 @@ void main() {
     expect(dns['nameserver-policy']['+.ru,+.su,+.xn--p1ai'], ['77.88.8.8', '77.88.8.1']);
     expect(dns['proxy-server-nameserver'], contains('77.88.8.1'));
   });
+
+  test('detects HTTP 200 incompatible app stubs', () {
+    final stub = json.encode([
+      {
+        'remarks': 'Приложение не совместимо',
+        'outbounds': [
+          {'tag': 'proxy', 'protocol': 'shadowsocks'},
+        ],
+      },
+      {
+        'remarks': 'Установите Happ или SMproxy',
+        'outbounds': [
+          {'tag': 'proxy', 'protocol': 'shadowsocks'},
+        ],
+      },
+    ]);
+    expect(XrayConverter.looksLikeIncompatibleStub(stub), isTrue);
+    expect(XrayConverter.looksLikeIncompatibleStub(subscription), isFalse);
+
+    const yamlStub = '''
+proxies:
+  - name: Приложение несовместимо
+    type: ss
+    server: 127.0.0.1
+    port: 1080
+''';
+    expect(XrayConverter.looksLikeIncompatibleStub(yamlStub), isTrue);
+
+    const normalYaml = '''
+proxies:
+  - name: DE1
+    type: vless
+    server: 1.1.1.1
+    port: 443
+  - name: FI1
+    type: vless
+    server: 2.2.2.2
+    port: 443
+''';
+    expect(XrayConverter.looksLikeIncompatibleStub(normalYaml), isFalse);
+  });
 }

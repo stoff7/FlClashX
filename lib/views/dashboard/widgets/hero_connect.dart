@@ -8,7 +8,9 @@ import 'package:flclashx/models/models.dart';
 import 'package:flclashx/providers/providers.dart';
 import 'package:flclashx/state.dart';
 import 'package:flclashx/views/profiles/add_profile.dart';
+import 'package:flclashx/views/profiles/override_profile.dart';
 import 'package:flclashx/widgets/widgets.dart';
+import 'telemetry_charts.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -329,6 +331,7 @@ class HeroConnect extends ConsumerWidget {
                 ],
                 const SizedBox(height: 18),
                 _HeroActionRow(
+                  profileId: profile?.id,
                   isUpdating: profile?.isUpdating ?? false,
                   onUpdate: profile == null
                       ? null
@@ -357,6 +360,12 @@ class HeroConnect extends ConsumerWidget {
                   otherCodes: otherCodes,
                   otherLocations: otherLocations,
                 ),
+                const SizedBox(height: 12),
+                DashboardTelemetrySection(
+                  activeServerName: serverName,
+                  activeTestUrl: testUrl,
+                ),
+                const SizedBox(height: 8),
               ],
             ),
           ),
@@ -1135,11 +1144,13 @@ class _AnnounceBanner extends StatelessWidget {
 // ----------------------------------------------------------------------------
 class _HeroActionRow extends ConsumerWidget {
   const _HeroActionRow({
+    this.profileId,
     required this.isUpdating,
     required this.onUpdate,
     this.supportUrl,
   });
 
+  final String? profileId;
   final bool isUpdating;
   final VoidCallback? onUpdate;
   final String? supportUrl;
@@ -1158,6 +1169,19 @@ class _HeroActionRow extends ConsumerWidget {
             onTap: onUpdate,
           ),
         ),
+        if (profileId != null) ...[
+          const SizedBox(width: 10),
+          Expanded(
+            child: _ActionChip(
+              icon: Icons.tune_rounded,
+              label: 'Правила',
+              onTap: () => BaseNavigator.modal(
+                context,
+                OverrideProfileView(profileId: profileId!),
+              ),
+            ),
+          ),
+        ],
         if (hasSupport) ...[
           const SizedBox(width: 10),
           Expanded(

@@ -65,6 +65,7 @@ class Profile with _$Profile {
     @Default(false)
     bool isUpdating,
     @Default({}) Map<String, String> providerHeaders,
+    @Default(null) String? userAgent,
   }) = _Profile;
 
   factory Profile.fromJson(Map<String, Object?> json) =>
@@ -81,11 +82,93 @@ class Profile with _$Profile {
     );
 }
 
+class CustomProxy {
+  const CustomProxy({
+    required this.id,
+    required this.name,
+    required this.config,
+    this.enabled = true,
+    this.groups = const [],
+    this.sourceUri,
+  });
+
+  factory CustomProxy.fromJson(Map<String, dynamic> json) => CustomProxy(
+        id: json['id'] as String,
+        name: json['name'] as String,
+        config: Map<String, dynamic>.from(
+          json['config'] as Map? ?? const {},
+        ),
+        enabled: json['enabled'] as bool? ?? true,
+        groups: (json['groups'] as List<dynamic>?)
+                ?.map((e) => e as String)
+                .toList() ??
+            const [],
+        sourceUri: json['sourceUri'] as String?,
+      );
+
+  final String id;
+  final String name;
+  final Map<String, dynamic> config;
+  final bool enabled;
+  final List<String> groups;
+  final String? sourceUri;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'id': id,
+        'name': name,
+        'config': config,
+        'enabled': enabled,
+        'groups': groups,
+        'sourceUri': sourceUri,
+      };
+
+  CustomProxy copyWith({
+    String? id,
+    String? name,
+    Map<String, dynamic>? config,
+    bool? enabled,
+    List<String>? groups,
+    String? sourceUri,
+  }) =>
+      CustomProxy(
+        id: id ?? this.id,
+        name: name ?? this.name,
+        config: config ?? this.config,
+        enabled: enabled ?? this.enabled,
+        groups: groups ?? this.groups,
+        sourceUri: sourceUri ?? this.sourceUri,
+      );
+
+  static const _equality = DeepCollectionEquality();
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CustomProxy &&
+          other.id == id &&
+          other.name == name &&
+          _equality.equals(other.config, config) &&
+          other.enabled == enabled &&
+          _equality.equals(other.groups, groups) &&
+          other.sourceUri == sourceUri);
+
+  @override
+  int get hashCode => Object.hash(
+        id,
+        name,
+        _equality.hash(config),
+        enabled,
+        _equality.hash(groups),
+        sourceUri,
+      );
+}
+
 @freezed
 class OverrideData with _$OverrideData {
   const factory OverrideData({
     @Default(false) bool enable,
     @Default(OverrideRule()) OverrideRule rule,
+    @Default([]) List<CustomProxy> proxies,
   }) = _OverrideData;
 
   factory OverrideData.fromJson(Map<String, Object?> json) =>
@@ -183,30 +266,62 @@ extension ProfileExtension on Profile {
     }
 
     Response<Uint8List> response;
-    try {
+    final customUa = userAgent?.trim();
+    if (customUa != null && customUa.isNotEmpty) {
       response = await request.getFileResponseForUrl(
         url,
         headers: headers.isNotEmpty ? headers : null,
+        userAgent: customUa,
       );
-    } on DioException catch (e) {
-      // Some Remnawave panels serve the subscription to the Happ client only
-      // and answer 404 to everyone else; retry as Happ (Xray JSON comes back).
-      if (e.response?.statusCode != 404) rethrow;
-      response = await request.getFileResponseForUrl(
-        url,
-        headers: headers.isNotEmpty ? headers : null,
-        userAgent: XrayConverter.happUserAgent,
-      );
+    } else {
+      try {
+        response = await request.getFileResponseForUrl(
+          url,
+          headers: headers.isNotEmpty ? headers : null,
+        );
+      } on DioException catch (e) {
+        // Some Remnawave panels serve the subscription to the Happ client only
+        // and answer 4xx to everyone else; retry as Happ (Xray JSON comes back).
+        const retryStatuses = {400, 403, 404, 406, 426};
+        if (!retryStatuses.contains(e.response?.statusCode)) rethrow;
+        response = await request.getFileResponseForUrl(
+          url,
+          headers: headers.isNotEmpty ? headers : null,
+          userAgent: XrayConverter.happUserAgent,
+        );
+      }
     }
 
     final disposition = response.headers.value("content-disposition");
     final userinfo = response.headers.value('subscription-userinfo');
     
-    var responseData = response.data;
-    if (responseData == null) {
+    final initialData = response.data;
+    if (initialData == null) {
       throw Exception("Failed to get profile data from response.");
     }
-    final text = utf8.decode(responseData, allowMalformed: true);
+    var responseData = initialData;
+    var text = utf8.decode(responseData, allowMalformed: true);
+    if ((customUa == null || customUa.isEmpty) &&
+        XrayConverter.looksLikeIncompatibleStub(text)) {
+      try {
+        final retryResponse = await request.getFileResponseForUrl(
+          url,
+          headers: headers.isNotEmpty ? headers : null,
+          userAgent: XrayConverter.happUserAgent,
+        );
+        final retryData = retryResponse.data;
+        if (retryData != null) {
+          final retryText = utf8.decode(retryData, allowMalformed: true);
+          if (!XrayConverter.looksLikeIncompatibleStub(retryText)) {
+            response = retryResponse;
+            responseData = retryData;
+            text = retryText;
+          }
+        }
+      } catch (_) {
+        // Keep the original response if the Happ retry fails.
+      }
+    }
     if (XrayConverter.isXrayJson(text)) {
       responseData = utf8.encode(XrayConverter.convert(text));
     }

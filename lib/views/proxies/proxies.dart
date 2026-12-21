@@ -4,6 +4,7 @@ import 'package:flclashx/enum/enum.dart';
 import 'package:flclashx/models/models.dart';
 import 'package:flclashx/providers/providers.dart';
 import 'package:flclashx/state.dart';
+import 'package:flclashx/views/profiles/override_profile.dart';
 import 'package:flclashx/views/proxies/list.dart';
 import 'package:flclashx/views/proxies/providers.dart';
 import 'package:flclashx/widgets/widgets.dart';
@@ -52,6 +53,22 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> with PageMixin {
           child: const _ModeSelectorAction(),
         ),
         const SearchOrderMarker(),
+        Consumer(
+          builder: (_, ref, __) {
+            final profileId = ref.watch(currentProfileIdProvider);
+            if (profileId == null) return const SizedBox.shrink();
+            return IconButton(
+              tooltip: 'Правила и прокси профиля',
+              onPressed: () {
+                BaseNavigator.modal(
+                  context,
+                  OverrideProfileView(profileId: profileId),
+                );
+              },
+              icon: const Icon(Icons.tune_rounded),
+            );
+          },
+        ),
         IconButton(
           tooltip: appLocalizations.testAllDelay,
           onPressed: _pingAllGroups,

@@ -206,25 +206,22 @@ class ApplicationState extends ConsumerState<Application> {
                 locale: utils.getLocaleForString(locale),
                 supportedLocales: AppLocalizations.delegate.supportedLocales,
                 themeMode: themeProps.themeMode,
-                theme: ThemeData(
-                  useMaterial3: true,
+                theme: buildAppTheme(
+                  brightness: Brightness.light,
                   pageTransitionsTheme: _pageTransitionsTheme,
                   colorScheme: _getAppColorScheme(
                     brightness: Brightness.light,
                     primaryColor: themeProps.primaryColor,
                   ),
-                  // Reduce animation duration for snappier feel
-                  visualDensity: VisualDensity.adaptivePlatformDensity,
                 ),
-                darkTheme: ThemeData(
-                  useMaterial3: true,
+                darkTheme: buildAppTheme(
+                  brightness: Brightness.dark,
+                  pureBlack: themeProps.pureBlack,
                   pageTransitionsTheme: _pageTransitionsTheme,
                   colorScheme: _getAppColorScheme(
                     brightness: Brightness.dark,
                     primaryColor: themeProps.primaryColor,
                   ).toPureBlack(themeProps.pureBlack),
-                  // Reduce animation duration for snappier feel
-                  visualDensity: VisualDensity.adaptivePlatformDensity,
                 ),
                 home: child,
               );

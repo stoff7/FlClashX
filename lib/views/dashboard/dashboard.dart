@@ -3,13 +3,16 @@ import 'dart:math';
 import 'package:defer_pointer/defer_pointer.dart';
 import 'package:flclashx/common/common.dart';
 import 'package:flclashx/enum/enum.dart';
+import 'package:flclashx/models/models.dart';
 import 'package:flclashx/providers/providers.dart';
+import 'package:flclashx/views/profiles/override_profile.dart';
 import 'package:flclashx/widgets/widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'widgets/hero_connect.dart';
 import 'widgets/start_button.dart';
+import 'widgets/telemetry_charts.dart';
 
 
 class DashboardView extends ConsumerStatefulWidget {
@@ -54,6 +57,11 @@ class _DashboardViewState extends ConsumerState<DashboardView> with PageMixin {
 
   @override
   List<Widget> get actions => [
+        IconButton(
+          tooltip: 'Настроить дашборд',
+          icon: const Icon(Icons.dashboard_customize_outlined),
+          onPressed: () => showDashboardCustomizeSheet(context),
+        ),
         _buildIsEdit((isEdit) => isEdit
               ? ValueListenableBuilder(
                   valueListenable: _addedWidgetsNotifier,
@@ -235,17 +243,68 @@ class _DashboardViewState extends ConsumerState<DashboardView> with PageMixin {
       final newDashboard = ref.watch(newDashboardEnabledProvider);
 
       if (!newDashboard) {
+        final groups = ref.watch(currentGroupsStateProvider).value;
+        final currentProfileId = ref.watch(currentProfileIdProvider);
+        var serverName = '';
+        String? testUrl;
+        for (final g in groups) {
+          final now = g.realNow;
+          if (now.isNotEmpty && now != 'DIRECT' && now != 'REJECT') {
+            serverName = groups.resolveToDisplayName(g.name);
+            testUrl = g.testUrl;
+            break;
+          }
+        }
         return Expanded(
           child: Column(
             children: [
               Expanded(
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.all(16).copyWith(bottom: 16),
-                  child: Grid(
-                    crossAxisCount: columns,
-                    crossAxisSpacing: spacing,
-                    mainAxisSpacing: spacing,
-                    children: children,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          if (currentProfileId != null)
+                            FilledButton.tonalIcon(
+                              onPressed: () => BaseNavigator.modal(
+                                context,
+                                OverrideProfileView(
+                                  profileId: currentProfileId,
+                                ),
+                              ),
+                              icon: const Icon(Icons.tune_rounded, size: 18),
+                              label: const Text('Правила и прокси'),
+                            ),
+                          OutlinedButton.icon(
+                            onPressed: () =>
+                                showDashboardCustomizeSheet(context),
+                            icon: const Icon(
+                              Icons.dashboard_customize_outlined,
+                              size: 18,
+                            ),
+                            label: const Text('Настроить графики'),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      DashboardTelemetrySection(
+                        activeServerName: serverName,
+                        activeTestUrl: testUrl,
+                      ),
+                      const SizedBox(height: 16),
+                      Grid(
+                        crossAxisCount: columns,
+                        crossAxisSpacing: spacing,
+                        mainAxisSpacing: spacing,
+                        children: children,
+                      ),
+                    ],
                   ),
                 ),
               ),

@@ -29,6 +29,7 @@ class EditProfileView extends StatefulWidget {
 class _EditProfileViewState extends State<EditProfileView> {
   late TextEditingController labelController;
   late TextEditingController urlController;
+  late TextEditingController userAgentController;
   late TextEditingController autoUpdateDurationController;
   late bool autoUpdate;
   String? rawText;
@@ -43,6 +44,7 @@ class _EditProfileViewState extends State<EditProfileView> {
     super.initState();
     labelController = TextEditingController(text: widget.profile.label);
     urlController = TextEditingController(text: widget.profile.url);
+    userAgentController = TextEditingController(text: widget.profile.userAgent ?? '');
     autoUpdate = widget.profile.autoUpdate;
     autoUpdateDurationController = TextEditingController(
       text: widget.profile.autoUpdateDuration.inMinutes.toString(),
@@ -55,9 +57,11 @@ class _EditProfileViewState extends State<EditProfileView> {
   Future<void> _handleConfirm() async {
     if (!_formKey.currentState!.validate()) return;
     final appController = globalState.appController;
+    final trimmedUa = userAgentController.text.trim();
     var profile = this.profile.copyWith(
           url: urlController.text,
           label: labelController.text,
+          userAgent: trimmedUa.isEmpty ? null : trimmedUa,
           autoUpdate: autoUpdate,
           autoUpdateDuration: Duration(
             minutes: int.parse(
@@ -321,6 +325,45 @@ class _EditProfileViewState extends State<EditProfileView> {
               },
             ),
           ),
+        ListItem(
+          title: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextFormField(
+                textInputAction: TextInputAction.done,
+                controller: userAgentController,
+                onChanged: (_) => setState(() {}),
+                decoration: const InputDecoration(
+                  border: OutlineInputBorder(),
+                  labelText: 'User-Agent',
+                  hintText: 'Авто (FlClash X + fallback на Happ)',
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  ChoiceChip(
+                    label: const Text('Авто'),
+                    selected: userAgentController.text.trim().isEmpty,
+                    onSelected: (_) => setState(() {
+                      userAgentController.clear();
+                    }),
+                  ),
+                  ChoiceChip(
+                    label: const Text('Happ'),
+                    selected: userAgentController.text.trim() ==
+                        XrayConverter.happUserAgent,
+                    onSelected: (_) => setState(() {
+                      userAgentController.text = XrayConverter.happUserAgent;
+                    }),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
       ],
       ValueListenableBuilder<FileInfo?>(
         valueListenable: fileInfoNotifier,

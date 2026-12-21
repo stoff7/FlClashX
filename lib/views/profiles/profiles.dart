@@ -428,10 +428,30 @@ class _ProfileItemState extends State<ProfileItem> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    ..._buildUrlProfileInfo(context)
+                    ..._buildUrlProfileInfo(context),
+                    if (widget.profile.overrideData.rule.rules.isNotEmpty ||
+                        widget.profile.overrideData.proxies.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          'Локально: ${widget.profile.overrideData.proxies.length} прокси · ${widget.profile.overrideData.rule.rules.length} правил',
+                          style: context.textTheme.labelSmall?.copyWith(
+                            color: widget.profile.overrideData.enable
+                                ? Theme.of(context).colorScheme.primary
+                                : Theme.of(context).colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               ),
+            ),
+            IconButton(
+              tooltip: 'Правила и прокси',
+              icon: const Icon(Icons.tune_rounded, size: 20),
+              onPressed: () {
+                _handlePushGenProfilePage(context, widget.profile.id);
+              },
             ),
             SizedBox(
               height: 40,

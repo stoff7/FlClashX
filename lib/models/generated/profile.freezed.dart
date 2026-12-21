@@ -242,6 +242,7 @@ mixin _$Profile {
   @JsonKey(includeToJson: false, includeFromJson: false)
   bool get isUpdating => throw _privateConstructorUsedError;
   Map<String, String> get providerHeaders => throw _privateConstructorUsedError;
+  String? get userAgent => throw _privateConstructorUsedError;
 
   /// Serializes this Profile to a JSON map.
   Map<String, dynamic> toJson() => throw _privateConstructorUsedError;
@@ -270,7 +271,8 @@ abstract class $ProfileCopyWith<$Res> {
       Set<String> unfoldSet,
       OverrideData overrideData,
       @JsonKey(includeToJson: false, includeFromJson: false) bool isUpdating,
-      Map<String, String> providerHeaders});
+      Map<String, String> providerHeaders,
+      String? userAgent});
 
   $SubscriptionInfoCopyWith<$Res>? get subscriptionInfo;
   $OverrideDataCopyWith<$Res> get overrideData;
@@ -304,6 +306,7 @@ class _$ProfileCopyWithImpl<$Res, $Val extends Profile>
     Object? overrideData = null,
     Object? isUpdating = null,
     Object? providerHeaders = null,
+    Object? userAgent = freezed,
   }) {
     return _then(_value.copyWith(
       id: null == id
@@ -358,6 +361,10 @@ class _$ProfileCopyWithImpl<$Res, $Val extends Profile>
           ? _value.providerHeaders
           : providerHeaders // ignore: cast_nullable_to_non_nullable
               as Map<String, String>,
+      userAgent: freezed == userAgent
+          ? _value.userAgent
+          : userAgent // ignore: cast_nullable_to_non_nullable
+              as String?,
     ) as $Val);
   }
 
@@ -406,7 +413,8 @@ abstract class _$$ProfileImplCopyWith<$Res> implements $ProfileCopyWith<$Res> {
       Set<String> unfoldSet,
       OverrideData overrideData,
       @JsonKey(includeToJson: false, includeFromJson: false) bool isUpdating,
-      Map<String, String> providerHeaders});
+      Map<String, String> providerHeaders,
+      String? userAgent});
 
   @override
   $SubscriptionInfoCopyWith<$Res>? get subscriptionInfo;
@@ -440,6 +448,7 @@ class __$$ProfileImplCopyWithImpl<$Res>
     Object? overrideData = null,
     Object? isUpdating = null,
     Object? providerHeaders = null,
+    Object? userAgent = freezed,
   }) {
     return _then(_$ProfileImpl(
       id: null == id
@@ -494,6 +503,10 @@ class __$$ProfileImplCopyWithImpl<$Res>
           ? _value._providerHeaders
           : providerHeaders // ignore: cast_nullable_to_non_nullable
               as Map<String, String>,
+      userAgent: freezed == userAgent
+          ? _value.userAgent
+          : userAgent // ignore: cast_nullable_to_non_nullable
+              as String?,
     ));
   }
 }
@@ -515,7 +528,8 @@ class _$ProfileImpl implements _Profile {
       this.overrideData = const OverrideData(),
       @JsonKey(includeToJson: false, includeFromJson: false)
       this.isUpdating = false,
-      final Map<String, String> providerHeaders = const {}})
+      final Map<String, String> providerHeaders = const {},
+      this.userAgent})
       : _selectedMap = selectedMap,
         _unfoldSet = unfoldSet,
         _providerHeaders = providerHeaders;
@@ -575,8 +589,11 @@ class _$ProfileImpl implements _Profile {
   }
 
   @override
+  final String? userAgent;
+
+  @override
   String toString() {
-    return 'Profile(id: $id, label: $label, currentGroupName: $currentGroupName, url: $url, lastUpdateDate: $lastUpdateDate, autoUpdateDuration: $autoUpdateDuration, subscriptionInfo: $subscriptionInfo, autoUpdate: $autoUpdate, selectedMap: $selectedMap, unfoldSet: $unfoldSet, overrideData: $overrideData, isUpdating: $isUpdating, providerHeaders: $providerHeaders)';
+    return 'Profile(id: $id, label: $label, currentGroupName: $currentGroupName, url: $url, lastUpdateDate: $lastUpdateDate, autoUpdateDuration: $autoUpdateDuration, subscriptionInfo: $subscriptionInfo, autoUpdate: $autoUpdate, selectedMap: $selectedMap, unfoldSet: $unfoldSet, overrideData: $overrideData, isUpdating: $isUpdating, providerHeaders: $providerHeaders, userAgent: $userAgent)';
   }
 
   @override
@@ -606,7 +623,9 @@ class _$ProfileImpl implements _Profile {
             (identical(other.isUpdating, isUpdating) ||
                 other.isUpdating == isUpdating) &&
             const DeepCollectionEquality()
-                .equals(other._providerHeaders, _providerHeaders));
+                .equals(other._providerHeaders, _providerHeaders) &&
+            (identical(other.userAgent, userAgent) ||
+                other.userAgent == userAgent));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
@@ -625,7 +644,8 @@ class _$ProfileImpl implements _Profile {
       const DeepCollectionEquality().hash(_unfoldSet),
       overrideData,
       isUpdating,
-      const DeepCollectionEquality().hash(_providerHeaders));
+      const DeepCollectionEquality().hash(_providerHeaders),
+      userAgent);
 
   /// Create a copy of Profile
   /// with the given fields replaced by the non-null parameter values.
@@ -658,7 +678,8 @@ abstract class _Profile implements Profile {
       final OverrideData overrideData,
       @JsonKey(includeToJson: false, includeFromJson: false)
       final bool isUpdating,
-      final Map<String, String> providerHeaders}) = _$ProfileImpl;
+      final Map<String, String> providerHeaders,
+      final String? userAgent}) = _$ProfileImpl;
 
   factory _Profile.fromJson(Map<String, dynamic> json) = _$ProfileImpl.fromJson;
 
@@ -689,6 +710,8 @@ abstract class _Profile implements Profile {
   bool get isUpdating;
   @override
   Map<String, String> get providerHeaders;
+  @override
+  String? get userAgent;
 
   /// Create a copy of Profile
   /// with the given fields replaced by the non-null parameter values.
@@ -706,6 +729,7 @@ OverrideData _$OverrideDataFromJson(Map<String, dynamic> json) {
 mixin _$OverrideData {
   bool get enable => throw _privateConstructorUsedError;
   OverrideRule get rule => throw _privateConstructorUsedError;
+  List<CustomProxy> get proxies => throw _privateConstructorUsedError;
 
   /// Serializes this OverrideData to a JSON map.
   Map<String, dynamic> toJson() => throw _privateConstructorUsedError;
@@ -723,7 +747,7 @@ abstract class $OverrideDataCopyWith<$Res> {
           OverrideData value, $Res Function(OverrideData) then) =
       _$OverrideDataCopyWithImpl<$Res, OverrideData>;
   @useResult
-  $Res call({bool enable, OverrideRule rule});
+  $Res call({bool enable, OverrideRule rule, List<CustomProxy> proxies});
 
   $OverrideRuleCopyWith<$Res> get rule;
 }
@@ -745,6 +769,7 @@ class _$OverrideDataCopyWithImpl<$Res, $Val extends OverrideData>
   $Res call({
     Object? enable = null,
     Object? rule = null,
+    Object? proxies = null,
   }) {
     return _then(_value.copyWith(
       enable: null == enable
@@ -755,6 +780,10 @@ class _$OverrideDataCopyWithImpl<$Res, $Val extends OverrideData>
           ? _value.rule
           : rule // ignore: cast_nullable_to_non_nullable
               as OverrideRule,
+      proxies: null == proxies
+          ? _value.proxies
+          : proxies // ignore: cast_nullable_to_non_nullable
+              as List<CustomProxy>,
     ) as $Val);
   }
 
@@ -777,7 +806,7 @@ abstract class _$$OverrideDataImplCopyWith<$Res>
       __$$OverrideDataImplCopyWithImpl<$Res>;
   @override
   @useResult
-  $Res call({bool enable, OverrideRule rule});
+  $Res call({bool enable, OverrideRule rule, List<CustomProxy> proxies});
 
   @override
   $OverrideRuleCopyWith<$Res> get rule;
@@ -798,6 +827,7 @@ class __$$OverrideDataImplCopyWithImpl<$Res>
   $Res call({
     Object? enable = null,
     Object? rule = null,
+    Object? proxies = null,
   }) {
     return _then(_$OverrideDataImpl(
       enable: null == enable
@@ -808,6 +838,10 @@ class __$$OverrideDataImplCopyWithImpl<$Res>
           ? _value.rule
           : rule // ignore: cast_nullable_to_non_nullable
               as OverrideRule,
+      proxies: null == proxies
+          ? _value._proxies
+          : proxies // ignore: cast_nullable_to_non_nullable
+              as List<CustomProxy>,
     ));
   }
 }
@@ -816,7 +850,10 @@ class __$$OverrideDataImplCopyWithImpl<$Res>
 @JsonSerializable()
 class _$OverrideDataImpl implements _OverrideData {
   const _$OverrideDataImpl(
-      {this.enable = false, this.rule = const OverrideRule()});
+      {this.enable = false,
+      this.rule = const OverrideRule(),
+      final List<CustomProxy> proxies = const []})
+      : _proxies = proxies;
 
   factory _$OverrideDataImpl.fromJson(Map<String, dynamic> json) =>
       _$$OverrideDataImplFromJson(json);
@@ -827,10 +864,18 @@ class _$OverrideDataImpl implements _OverrideData {
   @override
   @JsonKey()
   final OverrideRule rule;
+  final List<CustomProxy> _proxies;
+  @override
+  @JsonKey()
+  List<CustomProxy> get proxies {
+    if (_proxies is EqualUnmodifiableListView) return _proxies;
+    // ignore: implicit_dynamic_type
+    return EqualUnmodifiableListView(_proxies);
+  }
 
   @override
   String toString() {
-    return 'OverrideData(enable: $enable, rule: $rule)';
+    return 'OverrideData(enable: $enable, rule: $rule, proxies: $proxies)';
   }
 
   @override
@@ -839,12 +884,14 @@ class _$OverrideDataImpl implements _OverrideData {
         (other.runtimeType == runtimeType &&
             other is _$OverrideDataImpl &&
             (identical(other.enable, enable) || other.enable == enable) &&
-            (identical(other.rule, rule) || other.rule == rule));
+            (identical(other.rule, rule) || other.rule == rule) &&
+            const DeepCollectionEquality().equals(other._proxies, _proxies));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
   @override
-  int get hashCode => Object.hash(runtimeType, enable, rule);
+  int get hashCode => Object.hash(
+      runtimeType, enable, rule, const DeepCollectionEquality().hash(_proxies));
 
   /// Create a copy of OverrideData
   /// with the given fields replaced by the non-null parameter values.
@@ -863,8 +910,10 @@ class _$OverrideDataImpl implements _OverrideData {
 }
 
 abstract class _OverrideData implements OverrideData {
-  const factory _OverrideData({final bool enable, final OverrideRule rule}) =
-      _$OverrideDataImpl;
+  const factory _OverrideData(
+      {final bool enable,
+      final OverrideRule rule,
+      final List<CustomProxy> proxies}) = _$OverrideDataImpl;
 
   factory _OverrideData.fromJson(Map<String, dynamic> json) =
       _$OverrideDataImpl.fromJson;
@@ -873,6 +922,8 @@ abstract class _OverrideData implements OverrideData {
   bool get enable;
   @override
   OverrideRule get rule;
+  @override
+  List<CustomProxy> get proxies;
 
   /// Create a copy of OverrideData
   /// with the given fields replaced by the non-null parameter values.

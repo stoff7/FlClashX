@@ -1,0 +1,151 @@
+name: Release Fork
+run-name: Fork Release · ${{ github.ref_name }}
+
+on:
+  push:
+    tags:
+      - "happ-*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to create or update"
+        required: true
+        default: "happ-latest"
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-fork-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.26.0"
+          cache-dependency-path: core/go.sum
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.41.7"
+          channel: stable
+          cache: true
+
+      - name: Verify packaging tools
+        shell: pwsh
+        run: |
+          $compiler = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+          if (!(Test-Path $compiler)) { throw "Inno Setup is missing: $compiler" }
+          rustup show active-toolchain
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Test Windows helper requests
+        run: cargo test --locked --features windows-service --manifest-path services/helper/Cargo.toml
+
+      - name: Get Flutter dependencies
+        run: flutter pub get
+
+      - name: Run Flutter tests
+        run: flutter test test/xray_test.dart test/proxy_parser_test.dart test/rule_parser_test.dart test/profile_overlay_test.dart test/telemetry_charts_test.dart test/connection_snapshot_test.dart test/site_route_link_test.dart test/windows_network_guard_test.dart
+
+      - name: Download pinned Go modules
+        working-directory: core
+        run: go mod download
+
+      - name: Build Windows x64 core, helper, app and installer
+        env:
+          MANUAL_APP_UPDATES: "true"
+          BUILD_COMMIT: ${{ github.sha }}
+        run: dart setup.dart windows --arch amd64 --env stable
+
+      - name: Package Vivaldi extension and host
+        shell: pwsh
+        run: |
+          go -C extensions/vivaldi/host build -o "$PWD/dist/FlClashXBrowserHost.exe" .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $files = @(
+            'manifest.json', 'popup.html', 'popup.css', 'popup.mjs', 'cookies.mjs',
+            'direct-popup.mjs', 'study-policy.mjs', 'study-popup.mjs', 'study-worker.mjs', 'README.md'
+          )
+          Compress-Archive -Path ($files | ForEach-Object { "extensions/vivaldi/$_" }) -DestinationPath dist/FlClashX-vivaldi.zip
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: windows-release
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.26.0"
+          cache-dependency-path: core/go.sum
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.41.7"
+          channel: stable
+          cache: true
+
+      - name: Get Flutter dependencies
+        run: flutter pub get
+
+      - name: Run Flutter tests
+        run: flutter test test/xray_test.dart test/proxy_parser_test.dart test/rule_parser_test.dart test/profile_overlay_test.dart test/telemetry_charts_test.dart
+
+      - name: Download pinned Go modules
+        working-directory: core
+        run: go mod download
+
+      - name: Build Android & Android TV APKs
+        env:
+          MANUAL_APP_UPDATES: "true"
+          BUILD_COMMIT: ${{ github.sha }}
+        run: dart setup.dart android --env stable
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: android-release
+          path: dist/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    needs: [windows, android]
+    if: always() && (needs.windows.result == 'success' || needs.android.result == 'success')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v6
+        with:
+          path: ./release-assets
+          merge-multiple: true
+
+      - name: List assets
+        run: ls -lh release-assets/
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --clobber -R "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" release-assets/* \
+              -R "$GITHUB_REPOSITORY" \
+              --title "FlClashX $TAG" \
+              --notes "Personal fork release with Happ HTTP 200 stub fix, persistent local rules & proxies overlay, and Zashboard-style live telemetry charts (Windows x64 + Android / Android TV APK)."
+          fi

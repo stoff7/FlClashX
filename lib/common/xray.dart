@@ -136,6 +136,33 @@ class XrayConverter {
     },
   };
 
+  /// True when [text] looks like a panel's "app incompatible" stub rather
+  /// than a real subscription.
+  static bool looksLikeIncompatibleStub(String text) {
+    final pattern = RegExp(
+      r'не\s*совместим|incompatible|установите\s+happ|use\s+happ|unsupported\s+(app|client)',
+      caseSensitive: false,
+    );
+    if (isXrayJson(text)) {
+      try {
+        final data = json.decode(text.trimLeft());
+        final configs = data is List ? data : [data];
+        if (configs.isEmpty || configs.length > 3) return false;
+        return configs.any((c) {
+          if (c is! Map) return false;
+          final remarks = c['remarks'];
+          return remarks is String && pattern.hasMatch(remarks);
+        });
+      } on FormatException {
+        return false;
+      }
+    }
+    if (!pattern.hasMatch(text)) return false;
+    final proxyEntries =
+        RegExp(r'^\s*-\s*name:', multiLine: true).allMatches(text).length;
+    return proxyEntries <= 3;
+  }
+
   /// True when [text] is an Xray JSON subscription rather than a Clash config.
   static bool isXrayJson(String text) {
     final trimmed = text.trimLeft();

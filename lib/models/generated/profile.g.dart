@@ -55,6 +55,7 @@ _$ProfileImpl _$$ProfileImplFromJson(Map<String, dynamic> json) =>
             (k, e) => MapEntry(k, e as String),
           ) ??
           const {},
+      userAgent: json['userAgent'] as String?,
     );
 
 Map<String, dynamic> _$$ProfileImplToJson(_$ProfileImpl instance) =>
@@ -71,6 +72,7 @@ Map<String, dynamic> _$$ProfileImplToJson(_$ProfileImpl instance) =>
       'unfoldSet': instance.unfoldSet.toList(),
       'overrideData': instance.overrideData,
       'providerHeaders': instance.providerHeaders,
+      'userAgent': instance.userAgent,
     };
 
 _$OverrideDataImpl _$$OverrideDataImplFromJson(Map<String, dynamic> json) =>
@@ -79,12 +81,17 @@ _$OverrideDataImpl _$$OverrideDataImplFromJson(Map<String, dynamic> json) =>
       rule: json['rule'] == null
           ? const OverrideRule()
           : OverrideRule.fromJson(json['rule'] as Map<String, dynamic>),
+      proxies: (json['proxies'] as List<dynamic>?)
+              ?.map((e) => CustomProxy.fromJson(e as Map<String, dynamic>))
+              .toList() ??
+          const [],
     );
 
 Map<String, dynamic> _$$OverrideDataImplToJson(_$OverrideDataImpl instance) =>
     <String, dynamic>{
       'enable': instance.enable,
       'rule': instance.rule,
+      'proxies': instance.proxies,
     };
 
 _$OverrideRuleImpl _$$OverrideRuleImplFromJson(Map<String, dynamic> json) =>
