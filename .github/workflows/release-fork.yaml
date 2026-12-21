@@ -94,6 +94,11 @@ jobs:
           go-version: "1.26.0"
           cache-dependency-path: core/go.sum
 
+      - uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: "3.41.7"
