@@ -8,6 +8,7 @@ import 'package:flclashx/state.dart';
 import 'package:flclashx/widgets/input.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:win32_registry/win32_registry.dart';
 
 class System {
 
@@ -26,15 +27,17 @@ class System {
   bool? get isWindowsSystemDark {
     if (!Platform.isWindows) return null;
     try {
-      final result = Process.runSync('reg', [
-        'query',
-        r'HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize',
-        '/v', 'SystemUsesLightTheme',
-      ]);
-      if (result.exitCode != 0) return null;
-      final match = RegExp(r'0x(\d+)').firstMatch(result.stdout.toString());
-      if (match == null) return null;
-      return int.tryParse(match.group(1)!) == 0;
+      final key = Registry.openPath(
+        RegistryHive.currentUser,
+        path: r'Software\Microsoft\Windows\CurrentVersion\Themes\Personalize',
+      );
+      try {
+        final value = key.getIntValue('SystemUsesLightTheme');
+        if (value == null) return null;
+        return value == 0;
+      } finally {
+        key.close();
+      }
     } catch (_) {
       return null;
     }

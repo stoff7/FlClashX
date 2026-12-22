@@ -392,10 +392,16 @@ class Build {
         env["CGO_ENABLED"] = "0";
       }
 
+      final ldflags = [
+        "-w",
+        "-s",
+        if (item.target == Target.windows) "-H=windowsgui",
+        "-X github.com/metacubex/mihomo/constant.Version=$coreVersion",
+      ].join(" ");
       final execLines = [
         "go",
         "build",
-        "-ldflags=-w -s -X github.com/metacubex/mihomo/constant.Version=$coreVersion",
+        "-ldflags=$ldflags",
         "-tags=${tagsFor(target)},flclash_routes",
         "-modfile=${await _patchedMihomoModfile()}",
         if (isLib) "-buildmode=c-shared",

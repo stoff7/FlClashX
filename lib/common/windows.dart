@@ -195,20 +195,38 @@ class Windows {
   }
 
   Future<WindowsHelperServiceStatus> checkService() async {
-    // final qcResult = await Process.run('sc', ['qc', appHelperService]);
-    // final qcOutput = qcResult.stdout.toString();
-    // if (qcResult.exitCode != 0 || !qcOutput.contains(appPath.helperPath)) {
-    //   return WindowsHelperServiceStatus.none;
-    // }
-    final result = await Process.run('sc', ['query', appHelperService]);
-    if (result.exitCode != 0) {
-      return WindowsHelperServiceStatus.none;
+    try {
+      if (await request.pingHelper()) {
+        return WindowsHelperServiceStatus.running;
+      }
+    } catch (_) {
+      // Fall through to SCM status query.
     }
-    final output = result.stdout.toString();
-    if (output.contains("RUNNING") && await request.pingHelper()) {
-      return WindowsHelperServiceStatus.running;
-    }
-    return WindowsHelperServiceStatus.presence;
+    return using((arena) {
+      final scm = OpenSCManager(nullptr, nullptr, SC_MANAGER_CONNECT);
+      if (scm == 0) {
+        return WindowsHelperServiceStatus.none;
+      }
+      try {
+        final serviceNamePtr = appHelperService.toNativeUtf16(allocator: arena);
+        final svc = OpenService(scm, serviceNamePtr, SERVICE_QUERY_STATUS);
+        if (svc == 0) {
+          return WindowsHelperServiceStatus.none;
+        }
+        try {
+          final statusPtr = arena<SERVICE_STATUS>();
+          if (QueryServiceStatus(svc, statusPtr) != 0 &&
+              statusPtr.ref.dwCurrentState == SERVICE_RUNNING) {
+            return WindowsHelperServiceStatus.presence;
+          }
+          return WindowsHelperServiceStatus.presence;
+        } finally {
+          CloseServiceHandle(svc);
+        }
+      } finally {
+        CloseServiceHandle(scm);
+      }
+    });
   }
 
   /// Install the helper service (requires UAC elevation).

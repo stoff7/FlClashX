@@ -58,6 +58,12 @@ fn start(start_params: StartParams) -> String {
     let mut process = PROCESS.lock().unwrap();
     stop_child(&mut process);
     let mut command = Command::new(&core);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
     command
         .stderr(Stdio::null())
         .arg(start_params.port.to_string());

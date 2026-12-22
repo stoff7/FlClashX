@@ -231,6 +231,7 @@ class _DashboardTelemetrySectionState
     extends ConsumerState<DashboardTelemetrySection> {
   final Map<String, List<int>> _pingHistory = {};
   Timer? _pollTimer;
+  bool _polling = false;
   int _memoryBytes = 0;
   int _connectionsCount = 0;
   List<_HostTraffic> _topHosts = const [];
@@ -239,7 +240,6 @@ class _DashboardTelemetrySectionState
   void initState() {
     super.initState();
     unawaited(_ensureTelemetryPrefsLoaded());
-    _pollStats();
     _pollTimer = Timer.periodic(const Duration(seconds: 3), (_) {
       _pollStats();
     });
@@ -252,7 +252,21 @@ class _DashboardTelemetrySectionState
   }
 
   Future<void> _pollStats() async {
-    if (!mounted) return;
+    if (!mounted || _polling) return;
+    final isInit = ref.read(initProvider);
+    final isRunning = ref.read(runTimeProvider) != null;
+    if (!isInit || !isRunning) {
+      if (_connectionsCount != 0 || _topHosts.isNotEmpty) {
+        setState(() {
+          _connectionsCount = 0;
+          _topHosts = const [];
+        });
+      }
+      return;
+    }
+    if (!dashboardTelemetrySettingsNotifier.value.showSessionStats) return;
+
+    _polling = true;
     try {
       final rss = ProcessInfo.currentRss;
       final mem = clashLib != null ? rss : (await clashCore.getMemory() + rss);
@@ -282,6 +296,8 @@ class _DashboardTelemetrySectionState
       });
     } catch (_) {
       // Ignore transient core polling failures.
+    } finally {
+      _polling = false;
     }
   }
 
