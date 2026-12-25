@@ -179,7 +179,7 @@ class Windows {
       commandPtr,
       argumentsPtr,
       nullptr,
-      1,
+      0, // SW_HIDE
     );
 
     calloc.free(commandPtr);
@@ -229,10 +229,82 @@ class Windows {
     });
   }
 
+  int? _queryServiceStateNative() => using((arena) {
+        final scm = OpenSCManager(nullptr, nullptr, SC_MANAGER_CONNECT);
+        if (scm == 0) return null;
+        try {
+          final serviceNamePtr = appHelperService.toNativeUtf16(allocator: arena);
+          final svc = OpenService(scm, serviceNamePtr, SERVICE_QUERY_STATUS);
+          if (svc == 0) return null;
+          try {
+            final statusPtr = arena<SERVICE_STATUS>();
+            if (QueryServiceStatus(svc, statusPtr) == 0) return null;
+            return statusPtr.ref.dwCurrentState;
+          } finally {
+            CloseServiceHandle(svc);
+          }
+        } finally {
+          CloseServiceHandle(scm);
+        }
+      });
+
+  bool _startServiceNative() => using((arena) {
+        final scm = OpenSCManager(nullptr, nullptr, SC_MANAGER_CONNECT);
+        if (scm == 0) return false;
+        try {
+          final serviceNamePtr = appHelperService.toNativeUtf16(allocator: arena);
+          final svc = OpenService(
+            scm,
+            serviceNamePtr,
+            SERVICE_START | SERVICE_QUERY_STATUS,
+          );
+          if (svc == 0) return false;
+          try {
+            return StartService(svc, 0, nullptr) != 0;
+          } finally {
+            CloseServiceHandle(svc);
+          }
+        } finally {
+          CloseServiceHandle(scm);
+        }
+      });
+
+  bool _stopServiceNative() => using((arena) {
+        final scm = OpenSCManager(nullptr, nullptr, SC_MANAGER_CONNECT);
+        if (scm == 0) return false;
+        try {
+          final serviceNamePtr = appHelperService.toNativeUtf16(allocator: arena);
+          final svc = OpenService(
+            scm,
+            serviceNamePtr,
+            SERVICE_STOP | SERVICE_QUERY_STATUS,
+          );
+          if (svc == 0) return false;
+          try {
+            final statusPtr = arena<SERVICE_STATUS>();
+            return ControlService(svc, SERVICE_CONTROL_STOP, statusPtr) != 0;
+          } finally {
+            CloseServiceHandle(svc);
+          }
+        } finally {
+          CloseServiceHandle(scm);
+        }
+      });
+
+  Future<bool> _waitForHelperReady({
+    Duration timeout = const Duration(seconds: 10),
+  }) async {
+    final timer = Stopwatch()..start();
+    while (timer.elapsed < timeout) {
+      if (await request.pingHelper()) return true;
+      await Future<void>.delayed(const Duration(milliseconds: 350));
+    }
+    return false;
+  }
+
   /// Install the helper service (requires UAC elevation).
-  /// This should only be called when the service is not installed.
-  /// After installation, sets security descriptor to allow non-admin users
-  /// to start/stop the service without UAC.
+  /// Stops any existing service synchronously, updates its binary path, starts
+  /// it hidden, and waits until the helper pipe responds.
   Future<bool> installService() async {
     final status = await checkService();
 
@@ -243,7 +315,7 @@ class Windows {
     final command = [
       "/c",
       if (status == WindowsHelperServiceStatus.presence) ...[
-        "sc",
+        "net",
         "stop",
         appHelperService,
         "&",
@@ -253,24 +325,21 @@ class Windows {
       appHelperService,
       'binPath= "${appPath.helperPath}"',
       'start= auto',
-      "&&",
-      "sc",
+      "&",
+      "net",
       "start",
       appHelperService,
     ].join(" ");
 
     final res = runas("cmd.exe", command);
+    if (!res) return false;
 
-    await Future.delayed(
-      const Duration(milliseconds: 300),
-    );
-
-    return res;
+    return _waitForHelperReady();
   }
 
   /// Try to start an existing service without UAC.
   /// Returns true if the service was started successfully or is already running.
-  /// Returns false if the service is not installed or failed to start.
+  /// Returns false if the service is not installed, stale, or failed to start.
   Future<bool> tryStartExistingService() async {
     final status = await checkService();
 
@@ -282,15 +351,14 @@ class Windows {
       return false;
     }
 
-    // Service exists but not running - try to start it without elevation
-    final result = await Process.run('sc', ['start', appHelperService]);
+    // If SCM says the service is already running but pingHelper() failed, the
+    // installed helper is stale or mismatched — reinstall/restart via UAC.
+    if (_queryServiceStateNative() == SERVICE_RUNNING) {
+      return false;
+    }
 
-    if (result.exitCode == 0) {
-      // Wait for service to fully start
-      await Future.delayed(const Duration(milliseconds: 500));
-      // Verify it's actually running and responding
-      final newStatus = await checkService();
-      return newStatus == WindowsHelperServiceStatus.running;
+    if (_startServiceNative()) {
+      return _waitForHelperReady(timeout: const Duration(seconds: 3));
     }
 
     return false;
@@ -319,11 +387,8 @@ class Windows {
       return false;
     }
 
-    final result = await Process.run('sc', ['start', appHelperService]);
-
-    if (result.exitCode == 0) {
-      await Future.delayed(const Duration(milliseconds: 500));
-      return true;
+    if (_startServiceNative()) {
+      return _waitForHelperReady(timeout: const Duration(seconds: 3));
     }
 
     return false;
@@ -336,10 +401,8 @@ class Windows {
       return true;
     }
 
-    final result = await Process.run('sc', ['stop', appHelperService]);
-
-    if (result.exitCode == 0) {
-      await Future.delayed(const Duration(milliseconds: 500));
+    if (_stopServiceNative()) {
+      await Future<void>.delayed(const Duration(milliseconds: 500));
       return true;
     }
 
