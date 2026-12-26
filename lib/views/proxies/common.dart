@@ -24,9 +24,10 @@ double getItemHeight(ProxyCardType proxyCardType) {
 Future<void> proxyDelayTest(Proxy proxy, [String? testUrl]) async {
   final appController = globalState.appController;
   final state = appController.getProxyCardState(proxy.name);
-  final url = state.testUrl.getSafeValue(
+  final rawUrl = state.testUrl.getSafeValue(
     appController.getRealTestUrl(testUrl),
   );
+  final url = rawUrl.isEmpty ? defaultTestUrl : rawUrl;
   if (state.proxyName.isEmpty) {
     return;
   }
@@ -38,10 +39,16 @@ Future<void> proxyDelayTest(Proxy proxy, [String? testUrl]) async {
     ),
   );
   try {
+    final res = await clashCore.getDelay(
+      url,
+      state.proxyName,
+    );
+    final value = (res.value == null || res.value == 0) ? -1 : res.value!;
     appController.setDelay(
-      await clashCore.getDelay(
-        url,
-        state.proxyName,
+      Delay(
+        url: url,
+        name: state.proxyName,
+        value: value,
       ),
     );
   } catch (_) {
@@ -61,9 +68,10 @@ Future<void> delayTest(List<Proxy> proxies, [String? testUrl]) async {
 
   final delayProxies = proxyNames.map<Future>((proxyName) async {
     final state = appController.getProxyCardState(proxyName);
-    final url = state.testUrl.getSafeValue(
+    final rawUrl = state.testUrl.getSafeValue(
       appController.getRealTestUrl(testUrl),
     );
+    final url = rawUrl.isEmpty ? defaultTestUrl : rawUrl;
     final name = state.proxyName;
     if (name.isEmpty) {
       return;
@@ -76,10 +84,16 @@ Future<void> delayTest(List<Proxy> proxies, [String? testUrl]) async {
       ),
     );
     try {
+      final res = await clashCore.getDelay(
+        url,
+        name,
+      );
+      final value = (res.value == null || res.value == 0) ? -1 : res.value!;
       appController.setDelay(
-        await clashCore.getDelay(
-          url,
-          name,
+        Delay(
+          url: url,
+          name: name,
+          value: value,
         ),
       );
     } catch (_) {

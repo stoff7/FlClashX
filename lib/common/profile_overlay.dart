@@ -78,3 +78,102 @@ void applyCustomProxiesOverlay(
 
   rawConfig['proxy-groups'] = groups;
 }
+
+const _builtInRuleTargets = <String>{
+  'DIRECT',
+  'REJECT',
+  'REJECT-DROP',
+  'PASS',
+  'COMPATIBLE',
+  'GLOBAL',
+};
+
+bool _isRuleOptionToken(String token) {
+  final lower = token.trim().toLowerCase();
+  return lower == 'no-resolve' || lower == 'src';
+}
+
+String? _extractRuleTarget(String rule) {
+  final commaIndex = rule.indexOf(',');
+  if (commaIndex <= 0) return null;
+  final type = rule.substring(0, commaIndex).trim().toUpperCase();
+  if (type == 'SUB-RULE') return null;
+
+  if (type == 'AND' || type == 'OR' || type == 'NOT') {
+    final closeParen = rule.lastIndexOf(')');
+    if (closeParen < 0) return null;
+    final tailStart = rule.indexOf(',', closeParen);
+    if (tailStart < 0) return null;
+    final tailParts = rule
+        .substring(tailStart + 1)
+        .split(',')
+        .map((p) => p.trim())
+        .where((p) => p.isNotEmpty)
+        .toList();
+    while (tailParts.isNotEmpty && _isRuleOptionToken(tailParts.last)) {
+      tailParts.removeLast();
+    }
+    return tailParts.isEmpty ? null : tailParts.last;
+  }
+
+  final parts = rule.split(',').map((p) => p.trim()).toList();
+  if (type == 'MATCH') {
+    return parts.length >= 2 && parts[1].isNotEmpty ? parts[1] : null;
+  }
+
+  while (parts.length > 2 && _isRuleOptionToken(parts.last)) {
+    parts.removeLast();
+  }
+  if (parts.length >= 3 && parts.last.isNotEmpty) {
+    return parts.last;
+  }
+  return null;
+}
+
+/// Filters override [rules] so only rules whose target exists in [rawConfig]
+/// (`proxies`, `proxy-groups`, or built-in targets) are applied. Prevents a
+/// single stale override rule from making mihomo reject the entire profile.
+List<String> filterValidOverrideRules(
+  List<String> rules,
+  Map<String, dynamic> rawConfig, {
+  void Function(String rule, String target)? onSkipped,
+}) {
+  final validTargets = <String>{..._builtInRuleTargets};
+
+  final rawProxies = rawConfig['proxies'];
+  if (rawProxies is List) {
+    for (final p in rawProxies) {
+      if (p is Map) {
+        final name = p['name'];
+        if (name is String && name.isNotEmpty) {
+          validTargets.add(name);
+        }
+      }
+    }
+  }
+
+  final rawGroups = rawConfig['proxy-groups'];
+  if (rawGroups is List) {
+    for (final g in rawGroups) {
+      if (g is Map) {
+        final name = g['name'];
+        if (name is String && name.isNotEmpty) {
+          validTargets.add(name);
+        }
+      }
+    }
+  }
+
+  final valid = <String>[];
+  for (final rawRule in rules) {
+    final rule = rawRule.trim();
+    if (rule.isEmpty) continue;
+    final target = _extractRuleTarget(rule);
+    if (target != null && !validTargets.contains(target)) {
+      onSkipped?.call(rule, target);
+      continue;
+    }
+    valid.add(rule);
+  }
+  return valid;
+}

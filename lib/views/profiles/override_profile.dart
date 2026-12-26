@@ -54,7 +54,9 @@ class _OverrideProfileViewState extends ConsumerState<OverrideProfileView> {
 
   Future<void> _loadSnippet() async {
     try {
-      final rawConfig = await globalState.getProfileConfig(widget.profileId);
+      final rawConfig = await globalState
+          .getProfileConfig(widget.profileId)
+          .timeout(const Duration(seconds: 5));
       if (!mounted) return;
       final snippet = ClashConfigSnippet.fromJson(rawConfig);
       setState(() {
@@ -63,8 +65,17 @@ class _OverrideProfileViewState extends ConsumerState<OverrideProfileView> {
       });
     } catch (_) {
       if (!mounted) return;
+      ClashConfigSnippet fallback = const ClashConfigSnippet();
+      if (widget.profileId == ref.read(currentProfileIdProvider) &&
+          globalState.lastRuntimeConfig != null) {
+        try {
+          fallback = ClashConfigSnippet.fromJson(globalState.lastRuntimeConfig!);
+        } catch (_) {
+          // Keep empty fallback snippet.
+        }
+      }
       setState(() {
-        _snippet = const ClashConfigSnippet();
+        _snippet = fallback;
         _loadingSnippet = false;
       });
     }
@@ -75,7 +86,9 @@ class _OverrideProfileViewState extends ConsumerState<OverrideProfileView> {
           widget.profileId,
           (state) => state.copyWith(overrideData: next),
         );
-    globalState.appController.setupClashConfigDebounce();
+    if (widget.profileId == ref.read(currentProfileIdProvider)) {
+      globalState.appController.applyProfileDebounce();
+    }
   }
 
   List<String> _visibleSelectGroups() {
@@ -98,9 +111,11 @@ class _OverrideProfileViewState extends ConsumerState<OverrideProfileView> {
   }
 
   List<String> _ruleTargetOptions(OverrideData overrideData) {
+    final hasProxyGroup = _snippet == null ||
+        _snippet!.proxyGroups.any((g) => g.name == 'PROXY');
     final options = <String>{
       'DIRECT',
-      'PROXY',
+      if (hasProxyGroup) 'PROXY',
       'REJECT',
       ..._visibleSelectGroups(),
       for (final p in overrideData.proxies)

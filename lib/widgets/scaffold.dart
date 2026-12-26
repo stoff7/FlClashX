@@ -76,6 +76,7 @@ class CommonScaffoldState extends ConsumerState<CommonScaffold> {
   final ValueNotifier<Widget?> _floatingActionButton = ValueNotifier(null);
   final ValueNotifier<List<String>> _keywordsNotifier = ValueNotifier([]);
   final ValueNotifier<bool> _loading = ValueNotifier(false);
+  int _loadingCount = 0;
 
   final _textController = TextEditingController();
 
@@ -157,11 +158,10 @@ class CommonScaffoldState extends ConsumerState<CommonScaffold> {
     Future<T> Function() futureFunction, {
     String? title,
   }) async {
+    _loadingCount++;
     _loading.value = true;
     try {
-      final res = await futureFunction();
-      _loading.value = false;
-      return res;
+      return await futureFunction();
     } catch (e) {
       globalState.showMessage(
         title: title ?? appLocalizations.tip,
@@ -169,8 +169,12 @@ class CommonScaffoldState extends ConsumerState<CommonScaffold> {
           text: e.toString(),
         ),
       );
-      _loading.value = false;
       return null;
+    } finally {
+      _loadingCount = _loadingCount > 0 ? _loadingCount - 1 : 0;
+      if (mounted) {
+        _loading.value = _loadingCount > 0;
+      }
     }
   }
 

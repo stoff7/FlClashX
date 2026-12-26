@@ -25,6 +25,7 @@ class ClashService extends ClashHandlerInterface {
   Completer<Socket> socketCompleter = Completer();
 
   bool isStarting = false;
+  Future<void>? _startFuture;
 
   Process? process;
   StreamSubscription? _socketSubscription;
@@ -115,59 +116,82 @@ class ClashService extends ClashHandlerInterface {
 
   @override
   Future<void> reStart() async {
-    if (_destroyed || isStarting) {
+    if (_destroyed) {
+      return;
+    }
+    final inFlight = _startFuture;
+    if (inFlight != null) {
+      await inFlight;
       return;
     }
     isStarting = true;
+    final future = _doRestart();
+    _startFuture = future;
     try {
-      if (process != null || socketCompleter.isCompleted) {
-        await shutdown();
-      }
-      if (_destroyed) return;
-      // Reset AFTER shutdown(): shutdown -> _destroySocket flushes/closes the
-      // live socket via its `socketCompleter.isCompleted` guard, which a fresh
-      // (incomplete) completer would otherwise defeat.
-      socketCompleter = Completer();
-      final ServerSocket serverSocket;
-      try {
-        serverSocket = await serverCompleter.future;
-      } catch (e) {
-        commonPrint.log('reStart aborted: server unavailable: $e');
-        return;
-      }
-      final arg = Platform.isWindows
-          ? "${serverSocket.port}"
-          : serverSocket.address.address;
-      if (Platform.isWindows && await system.checkIsAdmin()) {
-        final isSuccess = await request.startCoreByHelper(serverSocket.port);
-        if (isSuccess) {
-          return;
-        }
-      }
-
-      final homeDirPath = await appPath.homeDirPath;
-      final environment = Map<String, String>.from(Platform.environment);
-      environment['SAFE_PATHS'] = homeDirPath;
-
-      final started = await Process.start(
-        appPath.corePath,
-        [
-          arg,
-        ],
-        environment: environment,
-      );
-      process = started;
-      _stdoutSubscription = started.stdout.listen((_) {});
-      _stderrSubscription = started.stderr.listen((e) {
-        final error = utf8.decode(e);
-        if (error.isNotEmpty) {
-          commonPrint.log(error);
-        }
-      });
-      _watchProcess(started);
+      await future;
     } finally {
       isStarting = false;
+      if (identical(_startFuture, future)) {
+        _startFuture = null;
+      }
     }
+  }
+
+  Future<void> _doRestart() async {
+    if (process != null || socketCompleter.isCompleted) {
+      await shutdown();
+    }
+    if (_destroyed) return;
+    // Reset AFTER shutdown(): shutdown -> _destroySocket flushes/closes the
+    // live socket via its `socketCompleter.isCompleted` guard, which a fresh
+    // (incomplete) completer would otherwise defeat.
+    socketCompleter = Completer();
+    final ServerSocket serverSocket;
+    try {
+      serverSocket = await serverCompleter.future;
+    } catch (e) {
+      commonPrint.log('reStart aborted: server unavailable: $e');
+      return;
+    }
+    final arg = Platform.isWindows
+        ? "${serverSocket.port}"
+        : serverSocket.address.address;
+    if (Platform.isWindows && await system.checkIsAdmin()) {
+      final isSuccess = await request.startCoreByHelper(serverSocket.port);
+      if (isSuccess) {
+        try {
+          await socketCompleter.future.timeout(const Duration(seconds: 6));
+          return;
+        } on TimeoutException {
+          commonPrint.log(
+            'Helper-started core did not connect within 6s; falling back to direct core launch',
+          );
+          await request.stopCoreByHelper();
+          if (_destroyed) return;
+        }
+      }
+    }
+
+    final homeDirPath = await appPath.homeDirPath;
+    final environment = Map<String, String>.from(Platform.environment);
+    environment['SAFE_PATHS'] = homeDirPath;
+
+    final started = await Process.start(
+      appPath.corePath,
+      [
+        arg,
+      ],
+      environment: environment,
+    );
+    process = started;
+    _stdoutSubscription = started.stdout.listen((_) {});
+    _stderrSubscription = started.stderr.listen((e) {
+      final error = utf8.decode(e);
+      if (error.isNotEmpty) {
+        commonPrint.log(error);
+      }
+    });
+    _watchProcess(started);
   }
 
   @override
@@ -191,7 +215,9 @@ class ClashService extends ClashHandlerInterface {
   @override
   Future<void> sendMessage(String message) async {
     try {
-      final socket = await socketCompleter.future;
+      final socket = await socketCompleter.future.timeout(
+        const Duration(seconds: 8),
+      );
       socket.writeln(message);
     } catch (e) {
       // Writing to a dead socket used to throw into an unawaited future and

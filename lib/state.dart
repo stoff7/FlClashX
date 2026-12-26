@@ -737,10 +737,17 @@ class GlobalState {
 
     final overrideData = profile.overrideData;
     if (overrideData.enable && config.scriptProps.currentScript == null) {
+      final validOverrideRules = filterValidOverrideRules(
+        overrideData.runningRule,
+        rawConfig,
+        onSkipped: (rule, target) => commonPrint.log(
+          'Skipped override rule "$rule": target "$target" not found in profile',
+        ),
+      );
       if (overrideData.rule.type == OverrideRuleType.override) {
-        rules = overrideData.runningRule;
+        rules = validOverrideRules;
       } else {
-        rules = [...overrideData.runningRule, ...rules];
+        rules = [...validOverrideRules, ...rules];
       }
     }
     rawConfig["rule"] = rules;

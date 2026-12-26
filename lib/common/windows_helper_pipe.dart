@@ -8,6 +8,7 @@ import 'package:ffi/ffi.dart';
 import 'package:win32/win32.dart';
 
 import 'constant.dart';
+import 'print.dart';
 
 const _pipeName = r'\\.\pipe\FlClashX.Helper.v4';
 const _maxMessage = 4096;
@@ -17,8 +18,13 @@ Future<String?> callWindowsHelper(Map<String, Object> message) async {
   final payload = utf8.encode(jsonEncode(message));
   if (payload.isEmpty || payload.length > _maxMessage) return null;
   try {
-    return await Isolate.run(() => _callPipe(payload));
-  } catch (_) {
+    final (response, errorReason) = await Isolate.run(() => _callPipe(payload));
+    if (errorReason != null) {
+      commonPrint.log('windows helper pipe: $errorReason');
+    }
+    return response;
+  } catch (e) {
+    commonPrint.log('windows helper pipe exception: $e');
     return null;
   }
 }
@@ -76,11 +82,11 @@ int? _servicePid(Arena arena) {
   }
 }
 
-Future<String?> _callPipe(Uint8List payload) async {
+Future<(String?, String?)> _callPipe(Uint8List payload) async {
   final arena = Arena();
   try {
     final pid = _servicePid(arena);
-    if (pid == null || pid == 0) return null;
+    if (pid == null || pid == 0) return (null, null);
     final path = _pipeName.toNativeUtf16(allocator: arena);
     final timer = Stopwatch()..start();
     int pipe;
@@ -98,7 +104,7 @@ Future<String?> _callPipe(Uint8List payload) async {
       final error = GetLastError();
       if ((error != ERROR_PIPE_BUSY && error != ERROR_FILE_NOT_FOUND) ||
           timer.elapsed >= const Duration(seconds: 1)) {
-        return null;
+        return (null, 'CreateFile failed (error=$error, pid=$pid)');
       }
       await Future<void>.delayed(const Duration(milliseconds: 25));
     }
@@ -108,7 +114,10 @@ Future<String?> _callPipe(Uint8List payload) async {
           Int32 Function(IntPtr, Pointer<Uint32>),
           int Function(int, Pointer<Uint32>)>('GetNamedPipeServerProcessId');
       if (getServerPid(pipe, serverPid) == 0 || serverPid.value != pid) {
-        return null;
+        return (
+          null,
+          'GetNamedPipeServerProcessId mismatch (expected=$pid, got=${serverPid.value})',
+        );
       }
 
       final buffer = arena<Uint8>(_maxMessage + 4);
@@ -119,34 +128,43 @@ Future<String?> _callPipe(Uint8List payload) async {
       final count = arena<Uint32>();
       if (WriteFile(pipe, buffer, payload.length + 4, count, nullptr) == 0 ||
           count.value != payload.length + 4) {
-        return null;
+        return (
+          null,
+          'WriteFile failed (error=${GetLastError()}, written=${count.value})',
+        );
       }
 
       final available = arena<Uint32>();
-      Future<bool> read(int length) async {
-        if (length == 0) return true;
+      Future<String?> read(int length) async {
+        if (length == 0) return null;
         while (timer.elapsed < const Duration(seconds: 6)) {
           if (PeekNamedPipe(pipe, nullptr, 0, nullptr, available, nullptr) ==
               0) {
-            return false;
+            return 'PeekNamedPipe failed (error=${GetLastError()})';
           }
           if (available.value >= length) {
-            return ReadFile(pipe, buffer, length, count, nullptr) != 0 &&
-                count.value == length;
+            if (ReadFile(pipe, buffer, length, count, nullptr) != 0 &&
+                count.value == length) {
+              return null;
+            }
+            return 'ReadFile failed (error=${GetLastError()}, read=${count.value}, expected=$length)';
           }
           await Future<void>.delayed(const Duration(milliseconds: 20));
         }
-        return false;
+        return 'read timeout (expected=$length bytes)';
       }
 
-      if (!await read(4)) return null;
+      final headerErr = await read(4);
+      if (headerErr != null) return (null, headerErr);
       final size = view.getUint32(0, Endian.little);
-      if (size > _maxMessage || !await read(size)) return null;
+      if (size > _maxMessage) return (null, 'invalid response size=$size');
+      final bodyErr = await read(size);
+      if (bodyErr != null) return (null, bodyErr);
       final response = utf8.decode(bytes.sublist(0, size));
       // Leave the connection alive until the response has been read.
       buffer.value = 1;
       WriteFile(pipe, buffer, 1, count, nullptr);
-      return response;
+      return (response, null);
     } finally {
       CloseHandle(pipe);
     }

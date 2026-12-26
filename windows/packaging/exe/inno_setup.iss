@@ -151,14 +151,21 @@ end;
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   ResultCode: Integer;
+  HelperPath: String;
 begin
   if CurStep = ssPostInstall then
   begin
     // Refresh icon cache/associations
     SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, 0, 0);
     Sleep(500);
-    // Ensure helper service is started after install/upgrade, independent of app
+    // Register/update and start helper service after install/upgrade
     try
+      HelperPath := ExpandConstant('{app}\FlClashHelperService.exe');
+      if (not Exec('sc.exe', 'config "FlClashHelperService" binPath= "\"' + HelperPath + '\"" start= auto', '', SW_HIDE, ewWaitUntilTerminated, ResultCode))
+         or (ResultCode <> 0) then
+      begin
+        Exec('sc.exe', 'create "FlClashHelperService" binPath= "\"' + HelperPath + '\"" start= auto', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+      end;
       Exec('sc.exe', 'start "FlClashHelperService"', '', SW_HIDE, ewNoWait, ResultCode);
     except
     end;

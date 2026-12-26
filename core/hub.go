@@ -955,11 +955,14 @@ func handleHealthCheck(groupName string, fn func(value string)) {
 				testUrl = defaultUrl
 			}
 			log.Infoln("[HealthCheck] testing group: %s url: %s", name, testUrl)
+			emitted := make(map[string]struct{})
 			for _, p := range group.Providers() {
 				for _, px := range p.Proxies() {
+					pxName := px.Name()
+					emitted[pxName] = struct{}{}
 					sendMessage(Message{
 						Type: DelayMessage,
-						Data: &Delay{Url: testUrl, Name: px.Name(), Value: 0},
+						Data: &Delay{Url: testUrl, Name: pxName, Value: 0},
 					})
 				}
 			}
@@ -968,12 +971,29 @@ func handleHealthCheck(groupName string, fn func(value string)) {
 			cancel()
 			if err != nil {
 				log.Warnln("[HealthCheck] group %s error: %v", name, err)
+				for proxyName := range emitted {
+					sendMessage(Message{
+						Type: DelayMessage,
+						Data: &Delay{Url: testUrl, Name: proxyName, Value: -1},
+					})
+				}
 				continue
 			}
 			for proxyName, delay := range dm {
+				val := int32(delay)
+				if val == 0 {
+					val = -1
+				}
+				delete(emitted, proxyName)
 				sendMessage(Message{
 					Type: DelayMessage,
-					Data: &Delay{Url: testUrl, Name: proxyName, Value: int32(delay)},
+					Data: &Delay{Url: testUrl, Name: proxyName, Value: val},
+				})
+			}
+			for proxyName := range emitted {
+				sendMessage(Message{
+					Type: DelayMessage,
+					Data: &Delay{Url: testUrl, Name: proxyName, Value: -1},
 				})
 			}
 			log.Infoln("[HealthCheck] group %s done, %d results", name, len(dm))

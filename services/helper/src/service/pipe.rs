@@ -60,6 +60,22 @@ fn create_pipe(name: &str) -> io::Result<NamedPipeServer> {
     pipe
 }
 
+fn strip_verbatim_prefix(path: &str) -> &str {
+    path.strip_prefix(r"\\?\").unwrap_or(path)
+}
+
+fn paths_match(actual: &str, expected: &Path) -> bool {
+    if let (Ok(canon_actual), Ok(canon_expected)) =
+        (std::fs::canonicalize(actual), std::fs::canonicalize(expected))
+    {
+        let a = canon_actual.to_string_lossy();
+        let e = canon_expected.to_string_lossy();
+        return strip_verbatim_prefix(&a).eq_ignore_ascii_case(strip_verbatim_prefix(&e));
+    }
+    let expected_str = expected.to_string_lossy();
+    strip_verbatim_prefix(actual).eq_ignore_ascii_case(strip_verbatim_prefix(&expected_str))
+}
+
 fn verify_peer(pipe: &NamedPipeServer, expected: &Path) -> bool {
     let mut pid = 0;
     let ok = unsafe { GetNamedPipeClientProcessId(pipe.as_raw_handle() as HANDLE, &mut pid) };
@@ -80,7 +96,7 @@ fn verify_peer(pipe: &NamedPipeServer, expected: &Path) -> bool {
     let Ok(path) = String::from_utf16(&path[..size as usize]) else {
         return false;
     };
-    path.eq_ignore_ascii_case(&expected.to_string_lossy())
+    paths_match(&path, expected)
 }
 
 async fn read_request(pipe: &mut NamedPipeServer) -> io::Result<Vec<u8>> {
@@ -141,6 +157,23 @@ mod tests {
     use std::os::windows::fs::OpenOptionsExt;
     use std::os::windows::io::IntoRawHandle;
     use tokio::net::windows::named_pipe::NamedPipeClient;
+
+    #[test]
+    fn paths_match_ignores_verbatim_prefix_and_case() {
+        let expected = Path::new(r"C:\Program Files\FlClashX\FlClashX.exe");
+        assert!(paths_match(
+            r"\\?\c:\program files\flclashx\flclashx.exe",
+            expected
+        ));
+        assert!(paths_match(
+            r"C:\Program Files\FlClashX\FLCLASHX.EXE",
+            Path::new(r"\\?\C:\Program Files\FlClashX\FlClashX.exe")
+        ));
+        assert!(!paths_match(
+            r"C:\Program Files\Other\FlClashX.exe",
+            expected
+        ));
+    }
 
     #[tokio::test]
     async fn verifies_peer_and_delivers_a_framed_response() -> anyhow::Result<()> {

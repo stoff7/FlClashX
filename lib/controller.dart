@@ -110,6 +110,11 @@ class AppController {
   Future<void> restartCore() async {
     commonPrint.log("restart core");
     await clashService?.reStart();
+    try {
+      await clashService?.waitForConnection();
+    } catch (e) {
+      commonPrint.log('restartCore: core socket wait failed: $e');
+    }
     await _initCore();
     if (_ref.read(runTimeProvider.notifier).isStart) {
       await globalState.handleStart();
@@ -1052,19 +1057,30 @@ class AppController {
     if (message.isNotEmpty) throw message;
   }
 
+  bool _authorizingCore = false;
+
   Future<Result<bool>> _requestAdmin(bool enableTun) async {
     final realTunEnable = _ref.read(realTunEnableProvider);
     if (enableTun != realTunEnable && realTunEnable == false) {
-      final code = await system.authorizeCore();
-      switch (code) {
-        case AuthorizeCode.success:
-          await restartCore();
-          return Result.error("");
-        case AuthorizeCode.none:
-          break;
-        case AuthorizeCode.error:
-          enableTun = false;
-          break;
+      if (_authorizingCore) {
+        enableTun = false;
+      } else {
+        _authorizingCore = true;
+        try {
+          final code = await system.authorizeCore();
+          switch (code) {
+            case AuthorizeCode.success:
+              await restartCore();
+              return Result.error("");
+            case AuthorizeCode.none:
+              break;
+            case AuthorizeCode.error:
+              enableTun = false;
+              break;
+          }
+        } finally {
+          _authorizingCore = false;
+        }
       }
     }
     _ref.read(realTunEnableProvider.notifier).value = enableTun;
@@ -1143,15 +1159,9 @@ class AppController {
 
   Future _applyProfile({bool silence = false}) async {
     clashCore.requestGc();
-    if (silence) {
-      // Silent/headless/early-start recovery: bypass the PUBLIC setupClashConfig()
-      // scaffold gate + loadingRun (which no-ops when the home scaffold isn't
-      // mounted — exactly when recovery is needed — and shows a loading overlay
-      // when it is) by re-applying through the private path directly.
-      await _setupClashConfig();
-    } else {
-      await setupClashConfig();
-    }
+    // applyProfile(silence: false) already wraps _applyProfile in loadingRun.
+    // Call _setupClashConfig directly to avoid nested loadingRun calls.
+    await _setupClashConfig();
     await updateGroups();
     await updateProviders();
     initForegroundCache();

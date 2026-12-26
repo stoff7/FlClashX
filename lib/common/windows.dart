@@ -188,7 +188,7 @@ class Windows {
 
     commonPrint.log("windows runas: $command $arguments resultCode:$result");
 
-    if (result < 42) {
+    if (result <= 32) {
       return false;
     }
     return true;
@@ -323,7 +323,7 @@ class Windows {
       "sc",
       status == WindowsHelperServiceStatus.presence ? "config" : "create",
       appHelperService,
-      'binPath= "${appPath.helperPath}"',
+      'binPath= "\\"${appPath.helperPath}\\""',
       'start= auto',
       "&",
       "net",
