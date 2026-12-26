@@ -249,6 +249,10 @@ func updateListeners() {
 	}
 }
 
+func isTunActive() bool {
+	return listener.GetTunConf().Enable
+}
+
 // stopListeners stops all active listeners
 func stopListeners() {
 	stopBrowserDirect()

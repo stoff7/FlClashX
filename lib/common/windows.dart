@@ -323,7 +323,7 @@ class Windows {
       "sc",
       status == WindowsHelperServiceStatus.presence ? "config" : "create",
       appHelperService,
-      'binPath= "\\"${appPath.helperPath}\\""',
+      'binPath= "${appPath.helperPath}"',
       'start= auto',
       "&",
       "net",

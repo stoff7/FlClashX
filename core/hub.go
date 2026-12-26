@@ -130,6 +130,13 @@ func handleStartListener() bool {
 	// re-run updateProxies, loadProvider(wg.Wait()), updateDNS and runtime.GC()
 	// for no reason and was the main source of the long "start" delay.
 	updateListeners()
+	if runtime.GOOS == "windows" && currentConfig != nil && pendingTunEnable && !isTunActive() {
+		log.Errorln("[Start] TUN requested on Windows but failed to start (missing admin/helper or WinTun error)")
+		isRunning = false
+		stopListeners()
+		runLock.Unlock()
+		return false
+	}
 	runLock.Unlock()
 
 	go func() {

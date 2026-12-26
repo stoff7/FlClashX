@@ -526,9 +526,24 @@ class AppController {
           return;
         }
       } else {
+        if (Platform.isWindows &&
+            _ref.read(patchClashConfigProvider).tun.enable &&
+            !_ref.read(realTunEnableProvider)) {
+          try {
+            await _setupClashConfig();
+          } catch (error) {
+            commonPrint.log('Windows TUN setup before connect failed: $error');
+          }
+          if (epoch != _statusEpoch) return;
+        }
         started = await globalState.handleStart([updateTraffic]);
       }
       if (!started) {
+        if (Platform.isWindows && _ref.read(realTunEnableProvider)) {
+          globalState.showNotifier(
+            'Не удалось запустить TUN-адаптер. Проверьте службу FlClashHelperService или включите системный прокси.',
+          );
+        }
         // Bring-up failed (VPN consent denied / establish failed): undo the
         // optimistic "connected" UI instead of leaving a ticking-but-dead state
         // that never self-heals.
@@ -1061,9 +1076,19 @@ class AppController {
 
   Future<Result<bool>> _requestAdmin(bool enableTun) async {
     final realTunEnable = _ref.read(realTunEnableProvider);
-    if (enableTun != realTunEnable && realTunEnable == false) {
+    final needsElevation = Platform.isWindows &&
+        enableTun &&
+        clashService?.isElevatedCore == false;
+    if ((enableTun != realTunEnable && realTunEnable == false) ||
+        needsElevation) {
       if (_authorizingCore) {
-        enableTun = false;
+        // Already inside post-authorize restartCore(): keep TUN enabled iff
+        // the core is actually elevated/authorized now; do NOT re-authorize.
+        final elevated = await system.checkIsAdmin() &&
+            (clashService?.isElevatedCore ?? true);
+        if (!elevated) {
+          enableTun = false;
+        }
       } else {
         _authorizingCore = true;
         try {
@@ -1073,6 +1098,10 @@ class AppController {
               await restartCore();
               return Result.error("");
             case AuthorizeCode.none:
+              if (needsElevation) {
+                await restartCore();
+                return Result.error("");
+              }
               break;
             case AuthorizeCode.error:
               enableTun = false;

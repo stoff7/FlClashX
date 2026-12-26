@@ -161,12 +161,12 @@ begin
     // Register/update and start helper service after install/upgrade
     try
       HelperPath := ExpandConstant('{app}\FlClashHelperService.exe');
-      if (not Exec('sc.exe', 'config "FlClashHelperService" binPath= "\"' + HelperPath + '\"" start= auto', '', SW_HIDE, ewWaitUntilTerminated, ResultCode))
+      if (not Exec('sc.exe', 'config "FlClashHelperService" binPath= "' + HelperPath + '" start= auto', '', SW_HIDE, ewWaitUntilTerminated, ResultCode))
          or (ResultCode <> 0) then
       begin
-        Exec('sc.exe', 'create "FlClashHelperService" binPath= "\"' + HelperPath + '\"" start= auto', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+        Exec('sc.exe', 'create "FlClashHelperService" binPath= "' + HelperPath + '" start= auto', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
       end;
-      Exec('sc.exe', 'start "FlClashHelperService"', '', SW_HIDE, ewNoWait, ResultCode);
+      Exec('sc.exe', 'start "FlClashHelperService"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
     except
     end;
   end;

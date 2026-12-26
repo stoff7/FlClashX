@@ -25,6 +25,8 @@ class ClashService extends ClashHandlerInterface {
   Completer<Socket> socketCompleter = Completer();
 
   bool isStarting = false;
+  bool _startedByHelper = false;
+  bool get isElevatedCore => !Platform.isWindows || _startedByHelper;
   Future<void>? _startFuture;
 
   Process? process;
@@ -138,6 +140,7 @@ class ClashService extends ClashHandlerInterface {
   }
 
   Future<void> _doRestart() async {
+    _startedByHelper = false;
     if (process != null || socketCompleter.isCompleted) {
       await shutdown();
     }
@@ -161,6 +164,7 @@ class ClashService extends ClashHandlerInterface {
       if (isSuccess) {
         try {
           await socketCompleter.future.timeout(const Duration(seconds: 6));
+          _startedByHelper = true;
           return;
         } on TimeoutException {
           commonPrint.log(
@@ -200,6 +204,7 @@ class ClashService extends ClashHandlerInterface {
     // No reset: destroy() only runs on paths that end the process
     // (handleRestart/handleExit), so any trailing socket EOF stays suppressed.
     _stopping = true;
+    _startedByHelper = false;
     try {
       final server = await serverCompleter.future;
       await server.close();
@@ -358,6 +363,7 @@ class ClashService extends ClashHandlerInterface {
     // Windows arrives before we cancel the subscription below) must not trip the
     // crash-recovery path into a restart that races an intentional stop/restart.
     _stopping = true;
+    _startedByHelper = false;
     try {
       if (Platform.isWindows) {
         await request.stopCoreByHelper();
