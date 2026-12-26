@@ -28,7 +28,7 @@ const MAX_REQUEST: u32 = 4096;
 // The peer image is checked separately.
 const PIPE_ACL: &str = "D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;0x0012008B;;;IU)";
 
-fn create_pipe(name: &str) -> io::Result<NamedPipeServer> {
+fn create_pipe(name: &str, first_instance: bool) -> io::Result<NamedPipeServer> {
     let descriptor_string: Vec<u16> = PIPE_ACL.encode_utf16().chain([0]).collect();
     let mut descriptor = null_mut();
     let converted = unsafe {
@@ -49,7 +49,7 @@ fn create_pipe(name: &str) -> io::Result<NamedPipeServer> {
     };
     let pipe = unsafe {
         ServerOptions::new()
-            .first_pipe_instance(true)
+            .first_pipe_instance(first_instance)
             .reject_remote_clients(true)
             .create_with_security_attributes_raw(
                 name,
@@ -119,27 +119,47 @@ async fn write_response(pipe: &mut NamedPipeServer, response: &str) -> io::Resul
 
 pub async fn run_service(shutdown: &Notify) -> anyhow::Result<()> {
     let client = std::env::current_exe()?.with_file_name("FlClashX.exe");
-    let mut pipe = create_pipe(PIPE_NAME)?;
+    run_service_on(PIPE_NAME, &client, shutdown).await
+}
+
+async fn run_service_on(
+    pipe_name: &str,
+    client: &Path,
+    shutdown: &Notify,
+) -> anyhow::Result<()> {
+    let mut pipe = create_pipe(pipe_name, true)?;
     loop {
         let connection = tokio::select! {
             biased;
             _ = shutdown.notified() => return Ok(()),
             result = pipe.connect() => result,
         };
+        // Create the next listening instance before handling or dropping the
+        // current one so the pipe name stays continuously live and every client
+        // gets a fresh NamedPipeServer state machine.
+        let next_pipe = create_pipe(pipe_name, false)?;
+        let mut current = std::mem::replace(&mut pipe, next_pipe);
         if let Err(error) = connection {
             if error.raw_os_error() != Some(ERROR_NO_DATA as i32) {
                 return Err(error.into());
             }
-            disconnect(&pipe)?;
+            let _ = disconnect(&current);
             continue;
         }
-        if verify_peer(&pipe, &client) {
-            if let Ok(Ok(message)) = timeout(Duration::from_secs(2), read_request(&mut pipe)).await {
+        if verify_peer(&current, client) {
+            if let Ok(Ok(message)) =
+                timeout(Duration::from_secs(2), read_request(&mut current)).await
+            {
                 let response = tokio::task::spawn_blocking(move || dispatch(&message)).await?;
-                let _ = timeout(Duration::from_secs(2), write_response(&mut pipe, &response)).await;
+                let _ = timeout(
+                    Duration::from_secs(2),
+                    write_response(&mut current, &response),
+                )
+                .await;
             }
         }
-        disconnect(&pipe)?;
+        let _ = disconnect(&current);
+        drop(current);
     }
 }
 
@@ -175,10 +195,30 @@ mod tests {
         ));
     }
 
+    async fn call_test_pipe(name: &str, request: &[u8]) -> anyhow::Result<Vec<u8>> {
+        // GENERIC_READ | FILE_WRITE_DATA, without FILE_CREATE_PIPE_INSTANCE.
+        let file = OpenOptions::new()
+            .access_mode(0x8000_0002)
+            .custom_flags(0x4000_0000) // FILE_FLAG_OVERLAPPED
+            .open(name)?;
+        let mut client = unsafe { NamedPipeClient::from_raw_handle(file.into_raw_handle())? };
+        timeout(Duration::from_secs(2), async {
+            client.write_u32_le(request.len() as u32).await?;
+            client.write_all(request).await?;
+            let size = client.read_u32_le().await?;
+            let mut response = vec![0; size as usize];
+            client.read_exact(&mut response).await?;
+            client.write_u8(1).await?;
+            Ok::<_, io::Error>(response)
+        })
+        .await?
+        .map_err(Into::into)
+    }
+
     #[tokio::test]
     async fn verifies_peer_and_delivers_a_framed_response() -> anyhow::Result<()> {
         let name = format!(r"\\.\pipe\FlClashX.Helper.Test.{}", std::process::id());
-        let mut server = create_pipe(&name)?;
+        let mut server = create_pipe(&name, true)?;
         // GENERIC_READ | FILE_WRITE_DATA, without FILE_CREATE_PIPE_INSTANCE.
         let file = OpenOptions::new()
             .access_mode(0x8000_0002)
@@ -210,6 +250,55 @@ mod tests {
         })
         .await??;
 
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn handles_multiple_sequential_clients() -> anyhow::Result<()> {
+        let name = format!(
+            r"\\.\pipe\FlClashX.Helper.Test.Multi.{}",
+            std::process::id()
+        );
+        let client_exe = std::env::current_exe()?;
+        let shutdown = std::sync::Arc::new(Notify::new());
+        let server_shutdown = std::sync::Arc::clone(&shutdown);
+        let server_name = name.clone();
+        let server = tokio::spawn(async move {
+            run_service_on(&server_name, &client_exe, &server_shutdown).await
+        });
+
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(1);
+        let mut last_err = None;
+        let mut first = None;
+        while tokio::time::Instant::now() < deadline {
+            match call_test_pipe(&name, br#"{"command":"ping"}"#).await {
+                Ok(resp) => {
+                    first = Some(resp);
+                    break;
+                }
+                Err(err) => {
+                    last_err = Some(err);
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                }
+            }
+        }
+        let first = first.unwrap_or_else(|| panic!("first ping failed: {last_err:?}"));
+        assert!(first.starts_with(b"4:"));
+
+        for i in 2..=5 {
+            let resp = call_test_pipe(&name, br#"{"command":"ping"}"#).await?;
+            assert!(
+                resp.starts_with(b"4:"),
+                "ping #{i} returned unexpected response: {:?}",
+                String::from_utf8_lossy(&resp)
+            );
+        }
+
+        let unknown = call_test_pipe(&name, br#"{"command":"unknown"}"#).await?;
+        assert_eq!(unknown, b"Invalid helper request");
+
+        shutdown.notify_one();
+        timeout(Duration::from_secs(2), server).await???;
         Ok(())
     }
 }
