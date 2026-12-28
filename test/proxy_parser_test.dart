@@ -19,7 +19,11 @@ void main() {
     expect(p.config['uuid'], '11111111-2222-3333-4444-555555555555');
     expect(p.config['flow'], 'xtls-rprx-vision');
     expect(p.config['servername'], 'www.cloudflare.com');
-    expect(p.config['reality-opts'], {'public-key': 'PUBKEY', 'short-id': 'abcd'});
+    expect(p.config['reality-opts'], {
+      'public-key': 'PUBKEY',
+      'short-id': 'abcd',
+      'support-x25519mlkem768': true,
+    });
   });
 
   test('parses VLESS WS TLS URI', () {

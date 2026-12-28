@@ -401,6 +401,7 @@ class XrayConverter {
       p['reality-opts'] = {
         'public-key': s['publicKey'] ?? '',
         'short-id': s['shortId'] ?? '',
+        'support-x25519mlkem768': true,
       };
     }
   }

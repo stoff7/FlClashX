@@ -227,6 +227,7 @@ class ProxyParser {
         proxy['reality-opts'] = {
           'public-key': q['pbk'] ?? '',
           'short-id': q['sid'] ?? '',
+          'support-x25519mlkem768': true,
         };
       }
     }

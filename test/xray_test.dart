@@ -91,7 +91,11 @@ void main() {
     expect(node['flow'], 'xtls-rprx-vision');
     expect(node['servername'], 'www.example.com');
     expect(node['client-fingerprint'], 'firefox');
-    expect(node['reality-opts'], {'public-key': 'PBK', 'short-id': ''});
+    expect(node['reality-opts'], {
+      'public-key': 'PBK',
+      'short-id': '',
+      'support-x25519mlkem768': true,
+    });
   });
 
   test('keeps provider rules before the service template', () {

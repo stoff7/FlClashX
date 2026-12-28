@@ -386,6 +386,31 @@ func updateConfig(params *UpdateParams) {
 	updateListeners()
 }
 
+// enableDefaultRealityMLKEM enables X25519MLKEM768 for REALITY proxies unless
+// explicitly set in the profile. Modern Xray/Happ servers require the
+// post-quantum key share, while mihomo defaults support-x25519mlkem768 to false.
+func enableDefaultRealityMLKEM(rawConfig *config.RawConfig) {
+	if rawConfig == nil {
+		return
+	}
+	for _, proxy := range rawConfig.Proxy {
+		rawOpts, ok := proxy["reality-opts"]
+		if !ok || rawOpts == nil {
+			continue
+		}
+		switch opts := rawOpts.(type) {
+		case map[string]any:
+			if _, exists := opts["support-x25519mlkem768"]; !exists {
+				opts["support-x25519mlkem768"] = true
+			}
+		case map[any]any:
+			if _, exists := opts["support-x25519mlkem768"]; !exists {
+				opts["support-x25519mlkem768"] = true
+			}
+		}
+	}
+}
+
 func setupConfig(params *SetupParams) error {
 	runLock.Lock()
 	defer runLock.Unlock()
@@ -393,6 +418,7 @@ func setupConfig(params *SetupParams) error {
 
 	extractProxyDescriptionsFromRaw(params.Config)
 	computeMinHealthCheckInterval(params.Config)
+	enableDefaultRealityMLKEM(params.Config)
 	resetHealthCheckForwarderState()
 	if params.TestURL != "" {
 		currentTestURL = params.TestURL
